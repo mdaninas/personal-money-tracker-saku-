@@ -163,6 +163,11 @@ void main() {
       await capture('pilih-periode');
       await tester.tap(find.text('Terapkan'));
       await capture('periode');
+      await launch();
+      await tester.tap(find.byKey(const ValueKey('pick-language')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('language-en')));
+      await capture('english');
     } finally {
       debugDisableShadows = oldShadows;
     }

@@ -3,16 +3,14 @@ import 'dart:ffi';
 import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
-import 'package:flutter/services.dart';
 
+import 'device.dart';
 import 'models.dart';
 
-const _files = MethodChannel('id.sakuku.saku/files');
-
 Future<Book> androidLedger(Json request) async {
-  final path = await _files.invokeMethod<String>('ledgerPath');
+  final path = await ledgerPath();
   if (path == null || path.isEmpty) {
-    throw const LedgerError('Penyimpanan perangkat tidak tersedia.');
+    throw const LedgerError('storageUnavailable');
   }
   // File I/O and JSON processing run away from the UI thread.
   return Isolate.run(() => runLedger('libsaku.so', path, request));
@@ -39,7 +37,7 @@ Book _invoke(DynamicLibrary lib, String ledgerPath, Json request) {
   try {
     final output = call(input);
     if (output == nullptr) {
-      throw const LedgerError('Data tidak dapat diproses.');
+      throw const LedgerError('processingFailed');
     }
     try {
       final data = jsonDecode(output.toDartString()) as Json;

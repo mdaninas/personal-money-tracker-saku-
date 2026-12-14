@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'design.dart';
 import 'models.dart';
+import 'strings.dart';
 
 class Brand extends StatelessWidget {
   const Brand({super.key});
@@ -81,6 +82,7 @@ class BalanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final radius = BorderRadius.circular(25);
     return Container(
       decoration: BoxDecoration(
@@ -115,9 +117,7 @@ class BalanceCard extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          book.period.isRange
-                              ? 'Selisih periode'
-                              : 'Saldo total',
+                          book.period.isRange ? l10n.net : l10n.balance,
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
@@ -133,9 +133,7 @@ class BalanceCard extends StatelessWidget {
                           minHeight: 40,
                           minWidth: 40,
                         ),
-                        tooltip: masked
-                            ? 'Tampilkan nominal'
-                            : 'Sembunyikan nominal',
+                        tooltip: masked ? l10n.showAmounts : l10n.hideAmounts,
                         onPressed: onToggle,
                         icon: Icon(
                           masked ? LucideIcons.eyeOff : LucideIcons.eye,
@@ -154,7 +152,7 @@ class BalanceCard extends StatelessWidget {
                       child: Text(
                         masked
                             ? hiddenAmount
-                            : rupiah(
+                            : l10n.rupiah(
                                 book.period.isRange ? book.net : book.balance,
                               ),
                         style: const TextStyle(
@@ -173,9 +171,9 @@ class BalanceCard extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _total(true, book.income)),
+                      Expanded(child: _total(l10n, true, book.income)),
                       const SizedBox(width: 16),
-                      Expanded(child: _total(false, book.expense)),
+                      Expanded(child: _total(l10n, false, book.expense)),
                     ],
                   ),
                 ],
@@ -187,7 +185,7 @@ class BalanceCard extends StatelessWidget {
     );
   }
 
-  Widget _total(bool isIncome, int amount) {
+  Widget _total(AppLocalizations l10n, bool isIncome, int amount) {
     final color = isIncome ? const Color(0xff88FFD5) : const Color(0xffFFC0A9);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,7 +209,7 @@ class BalanceCard extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  isIncome ? 'Pemasukan' : 'Pengeluaran',
+                  isIncome ? l10n.income : l10n.expense,
                   style: const TextStyle(
                     color: Color(0xffF3F2FF),
                     fontSize: 12,
@@ -226,7 +224,7 @@ class BalanceCard extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            masked ? hiddenAmount : rupiah(amount),
+            masked ? hiddenAmount : l10n.rupiah(amount),
             style: const TextStyle(
               fontSize: 17,
               color: Colors.white,

@@ -3,8 +3,8 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-const OVERFLOW: &str = "Total transaksi terlalu besar.";
-const MISSING: &str = "Transaksi tidak ditemukan.";
+const OVERFLOW: &str = "overflow";
+const MISSING: &str = "missingEntry";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -38,10 +38,10 @@ pub struct Entry {
 impl Entry {
     fn validate(&self) -> Result<()> {
         if !(1..=999_999_999_999).contains(&self.amount) {
-            return Err("Nominal harus antara Rp1 dan Rp999.999.999.999.");
+            return Err("amountRange");
         }
         if self.note.chars().count() > 100 {
-            return Err("Catatan maksimal 100 karakter.");
+            return Err("noteTooLong");
         }
         let category = self.category.as_str();
         let valid_category = match self.kind {
@@ -62,7 +62,7 @@ impl Entry {
             ),
         };
         if !valid_category {
-            return Err("Kategori tidak sesuai dengan jenis transaksi.");
+            return Err("wrongCategory");
         }
         Date::parse(&self.date)?;
         Ok(())
@@ -88,18 +88,18 @@ impl Ledger {
 
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
-            return Err("Versi data belum didukung.");
+            return Err("unsupportedVersion");
         }
         // Entries stay in creation order on disk, even when dates are edited.
         let mut last_id = 0;
         for entry in &self.entries {
             if entry.id <= last_id || entry.validate().is_err() {
-                return Err("Data tersimpan tidak valid. File asli tetap disimpan.");
+                return Err("invalidStoredData");
             }
             last_id = entry.id;
         }
         if self.next_id <= last_id {
-            return Err("Nomor transaksi tersimpan tidak valid.");
+            return Err("invalidId");
         }
         Ok(())
     }
@@ -112,7 +112,7 @@ impl Ledger {
                 self.entries.remove(index);
             }
             Action::Add | Action::Edit => {
-                let mut entry = entry.ok_or("Data transaksi belum lengkap.")?;
+                let mut entry = entry.ok_or("incompleteEntry")?;
                 entry.validate()?;
                 entry.note = entry.note.trim().to_owned();
                 if matches!(action, Action::Add) {

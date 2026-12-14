@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'design.dart';
 import 'models.dart';
+import 'strings.dart';
 
 class PeriodPicker extends StatefulWidget {
   const PeriodPicker({super.key, required this.selected, required this.today});
@@ -28,15 +29,16 @@ class _PeriodPickerState extends State<PeriodPicker> {
       : DateTime(_month.year, _month.month + 1, 0);
 
   Future<void> _pickDate(bool start) async {
+    final strings = context.l10n;
     final value = await showDatePicker(
       context: context,
       initialDate: start ? _start : _end,
       firstDate: DateTime(1900),
       lastDate: DateTime(2100, 12, 31),
       currentDate: _today,
-      helpText: start ? 'Pilih tanggal mulai' : 'Pilih tanggal akhir',
-      confirmText: 'Pilih',
-      cancelText: 'Batal',
+      helpText: start ? strings.chooseStart : strings.chooseEnd,
+      confirmText: strings.choose,
+      cancelText: strings.cancel,
     );
     if (value == null || !mounted) return;
     setState(() {
@@ -50,6 +52,7 @@ class _PeriodPickerState extends State<PeriodPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.l10n;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 10, 22, 22),
@@ -67,9 +70,9 @@ class _PeriodPickerState extends State<PeriodPicker> {
             const SizedBox(height: 12),
             Row(
               children: [
-                const Expanded(child: Text('Pilih periode', style: heading)),
+                Expanded(child: Text(strings.selectPeriod, style: heading)),
                 IconButton(
-                  tooltip: 'Tutup',
+                  tooltip: strings.close,
                   onPressed: () => Navigator.pop(context),
                   icon: const Icon(LucideIcons.x, size: 20, color: muted),
                 ),
@@ -84,8 +87,8 @@ class _PeriodPickerState extends State<PeriodPicker> {
               ),
               child: Row(
                 children: [
-                  _tab(false, 'Bulanan'),
-                  _tab(true, 'Rentang tanggal'),
+                  _tab(false, strings.monthly),
+                  _tab(true, strings.dateRange),
                 ],
               ),
             ),
@@ -97,15 +100,18 @@ class _PeriodPickerState extends State<PeriodPicker> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   IconButton(
-                    tooltip: 'Tahun sebelumnya',
+                    tooltip: strings.previousYear,
                     icon: const Icon(LucideIcons.chevronLeft),
                     onPressed: _year > 1900
                         ? () => setState(() => _year--)
                         : null,
                   ),
-                  Text('$_year', style: heading.copyWith(fontSize: 20)),
+                  Text(
+                    strings.yearLabel(_year),
+                    style: heading.copyWith(fontSize: 20),
+                  ),
                   IconButton(
-                    tooltip: 'Tahun berikutnya',
+                    tooltip: strings.nextYear,
                     icon: const Icon(LucideIcons.chevronRight),
                     onPressed: _year < 2100
                         ? () => setState(() => _year++)
@@ -126,7 +132,7 @@ class _PeriodPickerState extends State<PeriodPicker> {
                 icon: const Icon(LucideIcons.calendarDays, size: 18),
                 onPressed: () =>
                     Navigator.pop(context, monthly(isoMonth(_today))),
-                label: const Text('Bulan ini'),
+                label: Text(strings.thisMonth),
               ),
             ],
           ],
@@ -165,6 +171,7 @@ class _PeriodPickerState extends State<PeriodPicker> {
   }
 
   List<Widget> _dateControls() {
+    final strings = context.l10n;
     final valid = !_end.isBefore(_start);
     final count =
         DateTime.utc(_end.year, _end.month, _end.day)
@@ -186,11 +193,11 @@ class _PeriodPickerState extends State<PeriodPicker> {
       const SizedBox(height: 14),
       Row(
         children: [
-          _shortcut(1, 'Hari ini', 8),
+          _shortcut(1, strings.today, 8),
           const SizedBox(width: 7),
-          _shortcut(7, '7 hari terakhir', 13),
+          _shortcut(7, strings.lastSeven, 13),
           const SizedBox(width: 7),
-          _shortcut(30, '30 hari terakhir', 14),
+          _shortcut(30, strings.lastThirty, 14),
         ],
       ),
       const SizedBox(height: 22),
@@ -201,18 +208,18 @@ class _PeriodPickerState extends State<PeriodPicker> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                rangeLabel(isoDate(_start), isoDate(_end)),
+                strings.rangeLabel(isoDate(_start), isoDate(_end)),
                 style: label,
               ),
             ),
             const SizedBox(width: 8),
-            Text('${thousands(count)} hari', style: detail),
+            Text(strings.dayCount(count), style: detail),
           ],
         )
       else
-        const Text(
-          'Tanggal akhir tidak boleh sebelum tanggal mulai.',
-          style: TextStyle(color: redText, fontWeight: FontWeight.w600),
+        Text(
+          strings.invalidRange,
+          style: const TextStyle(color: redText, fontWeight: FontWeight.w600),
         ),
       const SizedBox(height: 18),
       FilledButton(
@@ -228,15 +235,16 @@ class _PeriodPickerState extends State<PeriodPicker> {
             borderRadius: BorderRadius.circular(16),
           ),
         ),
-        child: const Text(
-          'Terapkan',
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+        child: Text(
+          strings.apply,
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
         ),
       ),
     ];
   }
 
   Widget _dateButton(bool start) {
+    final strings = context.l10n;
     final value = isoDate(start ? _start : _end);
     return Expanded(
       child: Material(
@@ -261,7 +269,7 @@ class _PeriodPickerState extends State<PeriodPicker> {
                         alignment: Alignment.centerLeft,
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          start ? 'Tanggal mulai' : 'Tanggal akhir',
+                          start ? strings.startDate : strings.endDate,
                           style: detail,
                         ),
                       ),
@@ -278,7 +286,7 @@ class _PeriodPickerState extends State<PeriodPicker> {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    rangeLabel(value, value),
+                    strings.rangeLabel(value, value),
                     style: label.copyWith(fontSize: 16),
                   ),
                 ),
@@ -340,7 +348,7 @@ class _PeriodPickerState extends State<PeriodPicker> {
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(monthNames[number - 1]),
+              child: Text(context.l10n.monthName(number)),
             ),
           ),
         ),

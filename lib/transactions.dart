@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'design.dart';
 import 'models.dart';
+import 'strings.dart';
 
 class TransactionTile extends StatelessWidget {
   const TransactionTile({
@@ -19,10 +20,12 @@ class TransactionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d = context.l10n;
     final category = categoryFor(entry.kind, entry.category);
-    final title = entry.note.isEmpty ? category.label : entry.note;
-    final type = entry.isIncome ? 'Pemasukan' : 'Pengeluaran';
-    final subtitle = entry.note.isEmpty ? type : category.label;
+    final categoryName = d.category(category.id);
+    final title = entry.note.isEmpty ? categoryName : entry.note;
+    final type = entry.isIncome ? d.income : d.expense;
+    final subtitle = entry.note.isEmpty ? type : categoryName;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -48,7 +51,7 @@ class TransactionTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       includeDate
-                          ? '$subtitle  ·  ${dateLabel(entry.date, short: true)}'
+                          ? '$subtitle  ·  ${d.dateLabel(entry.date, short: true)}'
                           : subtitle,
                       style: detail,
                       maxLines: 1,
@@ -67,7 +70,7 @@ class TransactionTile extends StatelessWidget {
                     child: Text(
                       masked
                           ? hiddenAmount
-                          : '${entry.isIncome ? '+' : '−'}${rupiah(entry.amount)}',
+                          : '${entry.isIncome ? '+' : '−'}${d.rupiah(entry.amount)}',
                       style: label.copyWith(
                         fontWeight: FontWeight.w800,
                         color: entry.isIncome ? greenText : redText,
@@ -111,15 +114,13 @@ class _HistoryViewState extends State<HistoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final d = context.l10n;
     final query = _search.text.trim().toLowerCase();
     final entries = widget.book.entries.where((entry) {
       if (_kind != null && entry.kind != _kind) return false;
       return query.isEmpty ||
           entry.note.toLowerCase().contains(query) ||
-          categoryFor(
-            entry.kind,
-            entry.category,
-          ).label.toLowerCase().contains(query);
+          d.category(entry.category).toLowerCase().contains(query);
     }).toList();
     final searching = query.isNotEmpty || _kind != null;
     final border = OutlineInputBorder(
@@ -137,7 +138,7 @@ class _HistoryViewState extends State<HistoryView> {
                 controller: _search,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Cari catatan atau kategori',
+                  hintText: d.searchHint,
                   hintStyle: detail.copyWith(fontSize: 14),
                   fillColor: Colors.white,
                   filled: true,
@@ -149,7 +150,7 @@ class _HistoryViewState extends State<HistoryView> {
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(
-                          tooltip: 'Hapus pencarian',
+                          tooltip: d.clearSearch,
                           icon: const Icon(LucideIcons.x, size: 18),
                           onPressed: () => setState(_search.clear),
                         ),
@@ -162,10 +163,10 @@ class _HistoryViewState extends State<HistoryView> {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  for (final (id, name) in const [
-                    (null, 'Semua'),
-                    ('income', 'Pemasukan'),
-                    ('expense', 'Pengeluaran'),
+                  for (final (id, name) in [
+                    (null, d.all),
+                    ('income', d.income),
+                    ('expense', d.expense),
                   ])
                     ChoiceChip(
                       label: Text(name),
@@ -204,10 +205,10 @@ class _HistoryViewState extends State<HistoryView> {
                         const SizedBox(height: 14),
                         Text(
                           searching
-                              ? 'Transaksi tidak ditemukan'
+                              ? d.noMatches
                               : widget.book.period.isRange
-                              ? 'Belum ada transaksi pada periode ini'
-                              : 'Belum ada transaksi bulan ini',
+                              ? d.emptyPeriod
+                              : d.emptyMonth,
                           textAlign: TextAlign.center,
                           style: label,
                         ),
@@ -217,7 +218,7 @@ class _HistoryViewState extends State<HistoryView> {
                               _search.clear();
                               _kind = null;
                             }),
-                            child: const Text('Atur ulang filter'),
+                            child: Text(d.resetFilters),
                           ),
                       ],
                     ),
@@ -241,7 +242,7 @@ class _HistoryViewState extends State<HistoryView> {
                 if (first)
                   Padding(
                     padding: const EdgeInsets.only(top: 21, bottom: 10),
-                    child: Text(dateLabel(entry.date), style: label),
+                    child: Text(d.dateLabel(entry.date), style: label),
                   ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14),

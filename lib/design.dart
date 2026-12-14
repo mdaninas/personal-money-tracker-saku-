@@ -27,43 +27,43 @@ const detail = TextStyle(
 );
 
 class Category {
-  const Category(this.label, this.icon, this.color);
-  final String label;
+  const Category(this.id, this.icon, this.color);
+  final String id;
   final IconData icon;
   final Color color;
 }
 
-const _other = Category('Lainnya', LucideIcons.ellipsis, Color(0xff76809D));
+const _other = Category('other', LucideIcons.ellipsis, Color(0xff76809D));
 
 const categoriesByKind = {
   'income': {
     'salary': Category(
-      'Gaji',
+      'salary',
       LucideIcons.briefcaseBusiness,
       Color(0xff069F80),
     ),
-    'bonus': Category('Bonus', LucideIcons.gift, Color(0xffEB9051)),
-    'business': Category('Usaha', LucideIcons.store, Color(0xff3780DC)),
+    'bonus': Category('bonus', LucideIcons.gift, Color(0xffEB9051)),
+    'business': Category('business', LucideIcons.store, Color(0xff3780DC)),
     'investment': Category(
-      'Investasi',
+      'investment',
       LucideIcons.chartNoAxesCombined,
       primary,
     ),
     'other': _other,
   },
   'expense': {
-    'food': Category('Makanan', LucideIcons.utensils, Color(0xffEE8C35)),
-    'transport': Category(
-      'Transportasi',
-      LucideIcons.carFront,
-      Color(0xff4280E6),
+    'food': Category('food', LucideIcons.utensils, Color(0xffEE8C35)),
+    'transport': Category('transport', LucideIcons.carFront, Color(0xff4280E6)),
+    'shopping': Category(
+      'shopping',
+      LucideIcons.shoppingBag,
+      Color(0xff9960DD),
     ),
-    'shopping': Category('Belanja', LucideIcons.shoppingBag, Color(0xff9960DD)),
-    'bills': Category('Tagihan', LucideIcons.receiptText, Color(0xff03A197)),
-    'health': Category('Kesehatan', LucideIcons.heartPulse, Color(0xffF35D76)),
-    'fun': Category('Hiburan', LucideIcons.popcorn, Color(0xffD45DAA)),
+    'bills': Category('bills', LucideIcons.receiptText, Color(0xff03A197)),
+    'health': Category('health', LucideIcons.heartPulse, Color(0xffF35D76)),
+    'fun': Category('fun', LucideIcons.popcorn, Color(0xffD45DAA)),
     'education': Category(
-      'Pendidikan',
+      'education',
       LucideIcons.graduationCap,
       Color(0xff5664C7),
     ),
@@ -74,48 +74,14 @@ const categoriesByKind = {
 Category categoryFor(String kind, String key) =>
     categoriesByKind[kind]?[key] ?? _other;
 
-const monthNames = [
-  'Januari',
-  'Februari',
-  'Maret',
-  'April',
-  'Mei',
-  'Juni',
-  'Juli',
-  'Agustus',
-  'September',
-  'Oktober',
-  'November',
-  'Desember',
-];
-
-String monthLabel(String isoMonth, {bool short = false}) {
-  final name = monthNames[int.parse(isoMonth.substring(5, 7)) - 1];
-  return short ? name.substring(0, 3) : '$name ${isoMonth.substring(0, 4)}';
-}
-
 String isoDate(DateTime value) => value.toIso8601String().substring(0, 10);
 String isoMonth(DateTime value) => isoDate(value).substring(0, 7);
-String dateLabel(String iso, {bool short = false}) =>
-    '${int.parse(iso.substring(8, 10))} ${monthLabel(iso, short: short)}';
 
-String rangeLabel(String start, String end) {
-  final last = '${dateLabel(end, short: true)} ${end.substring(0, 4)}';
-  if (start == end) return last;
-  if (start.substring(0, 7) == end.substring(0, 7)) {
-    return '${int.parse(start.substring(8))}–$last';
-  }
-  final first = dateLabel(start, short: true);
-  if (start.substring(0, 4) == end.substring(0, 4)) return '$first – $last';
-  return '$first ${start.substring(0, 4)} – $last';
-}
-
-String thousands(int n) => n.toString().replaceAllMapped(
-  RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-  (m) => '${m[1]}.',
-);
-String rupiah(int value) =>
-    '${value.isNegative ? '−' : ''}Rp${thousands(value.abs())}';
+String thousands(int n, {String separator = '.'}) =>
+    n.toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+      (m) => '${m[1]}$separator',
+    );
 
 class CategoryIcon extends StatelessWidget {
   const CategoryIcon(this.category, {this.selected = false, super.key});

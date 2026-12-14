@@ -8,10 +8,9 @@ pub fn load(path: &Path) -> Result<Ledger> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Ledger::empty()),
-        Err(_) => return Err("Data tidak dapat dibaca dari perangkat."),
+        Err(_) => return Err("readFailed"),
     };
-    let ledger: Ledger = serde_json::from_slice(&bytes)
-        .map_err(|_| "Data tidak dapat dibaca. File asli tetap disimpan.")?;
+    let ledger: Ledger = serde_json::from_slice(&bytes).map_err(|_| "corruptFile")?;
     ledger.validate()?;
     Ok(ledger)
 }
@@ -31,7 +30,7 @@ pub fn save(path: &Path, ledger: &Ledger) -> Result<()> {
     };
     if write().is_err() {
         let _ = fs::remove_file(&temporary);
-        return Err("Gagal menyimpan transaksi. Periksa ruang penyimpanan perangkat.");
+        return Err("writeFailed");
     }
     // After rename the update is committed. Flush the directory where supported.
     #[cfg(unix)]

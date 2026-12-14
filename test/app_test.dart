@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saku/chart.dart';
+import 'package:saku/device.dart';
 import 'package:saku/editor.dart';
 import 'package:saku/ledger.dart';
 import 'package:saku/main.dart';
 import 'package:saku/models.dart';
+import 'package:saku/period.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -64,7 +66,11 @@ void main() {
     expect(opened.entries.single.note, 'Gaji 💼');
   }, skip: missingLibrary);
 
-  Future<void> launch(WidgetTester tester) async {
+  Future<void> launch(
+    WidgetTester tester, {
+    String language = 'id',
+    Future<void> Function(String)? onLanguageChanged,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -72,6 +78,8 @@ void main() {
       SakuApp(
         ledger: (request) async => call(request),
         today: DateTime(2026, 12, 14),
+        initialLanguage: language,
+        onLanguageChanged: onLanguageChanged,
       ),
     );
     await tester.pumpAndSettle();
@@ -86,6 +94,205 @@ void main() {
 
   final amount = find.byKey(const ValueKey('amount'));
   final note = find.byKey(const ValueKey('note'));
+
+  Future<void> chooseLanguage(WidgetTester tester, String code) async {
+    await tap(tester, find.byKey(const ValueKey('pick-language')));
+    await tap(tester, find.byKey(ValueKey('language-$code')));
+  }
+
+  testWidgets(
+    'Bahasa tersimpan dan pesan Rust mengikuti pilihan saat dibuka lagi',
+    (tester) async {
+      const files = MethodChannel('id.sakuku.saku/files');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      String? stored;
+      messenger.setMockMethodCallHandler(files, (call) async {
+        if (call.method == 'readLanguage') return stored;
+        if (call.method == 'saveLanguage') {
+          if (call.arguments == 'en') {
+            throw PlatformException(code: 'writeFailed');
+          }
+          stored = call.arguments as String;
+          return null;
+        }
+        throw MissingPluginException();
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(files, null));
+      ledger.writeAsStringSync('{');
+      await launch(
+        tester,
+        language: await readLanguage(),
+        onLanguageChanged: saveLanguage,
+      );
+      expect(
+        find.text('Data tidak dapat dibaca. File asli tetap disimpan.'),
+        findsOneWidget,
+      );
+      await chooseLanguage(tester, 'ja');
+      expect(stored, 'ja');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await launch(
+        tester,
+        language: await readLanguage(),
+        onLanguageChanged: saveLanguage,
+      );
+      expect(find.text('データを読み込めませんでした。元のファイルは保持されています。'), findsOneWidget);
+      await chooseLanguage(tester, 'en');
+      expect(find.text('言語を保存できませんでした。もう一度お試しください。'), findsOneWidget);
+      expect(stored, 'ja');
+      expect(ledger.readAsStringSync(), '{');
+    },
+    skip: missingLibrary,
+  );
+
+  void seedLunch() {
+    call({
+      'action': 'add',
+      'month': '2026-12',
+      'entry': const Entry(
+        kind: 'expense',
+        amount: 42000,
+        category: 'food',
+        date: '2026-12-13',
+        note: 'Makan siang',
+      ).toJson(),
+    });
+  }
+
+  testWidgets(
+    'Ganti bahasa di layar kecil tanpa mengubah catatan dan nominal',
+    (tester) async {
+      seedLunch();
+      final changes = <String>[];
+      await launch(
+        tester,
+        onLanguageChanged: (code) async => changes.add(code),
+      );
+      tester.view.physicalSize = const Size(320, 620);
+      await tester.pumpAndSettle();
+      for (final (code, home, history, add, category, month) in [
+        ('en', 'Home', 'History', 'Add transaction', 'Food', 'December 2026'),
+        ('ja', 'ホーム', '履歴', '取引を追加', '食費', '2026年12月'),
+        ('zh', '首页', '记录', '添加交易', '餐饮', '2026年12月'),
+        (
+          'id',
+          'Beranda',
+          'Riwayat',
+          'Tambah transaksi',
+          'Makanan',
+          'Desember 2026',
+        ),
+      ]) {
+        await chooseLanguage(tester, code);
+        expect(find.text(home), findsOneWidget);
+        expect(find.text(month), findsOneWidget);
+        expect(
+          find.text(code == 'id' ? 'Rp42.000' : 'Rp42,000'),
+          findsOneWidget,
+        );
+        expect(find.text('Makan siang'), findsOneWidget);
+        expect(find.textContaining(category), findsWidgets);
+
+        await tap(tester, find.byKey(const ValueKey('pick-period')));
+        final picker = tester.element(find.byType(PeriodPicker));
+        expect(Localizations.localeOf(picker).languageCode, code);
+        if (code != 'id') expect(find.text('Rentang tanggal'), findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        await tap(tester, find.text(history));
+        await tester.enterText(find.byType(TextField), 'xyz');
+        await tester.pumpAndSettle();
+        expect(find.text('Makan siang'), findsNothing);
+        await tester.enterText(find.byType(TextField), category.toUpperCase());
+        await tester.pumpAndSettle();
+        expect(find.text('Makan siang'), findsOneWidget);
+        await tap(tester, find.text(home));
+
+        await tap(tester, find.byTooltip(add));
+        expect(find.text(add), findsOneWidget);
+        expect(find.text(category), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      expect(changes, ['en', 'ja', 'zh', 'id']);
+      final entry = read().entries.single;
+      expect(entry.amount, 42000);
+      expect(entry.category, 'food');
+      expect(entry.note, 'Makan siang');
+    },
+    skip: missingLibrary,
+  );
+
+  testWidgets('Kalender Jepang dan grafik Mandarin memakai periode yang sama', (
+    tester,
+  ) async {
+    seedLunch();
+    await launch(tester, language: 'ja');
+    await tap(tester, find.byKey(const ValueKey('pick-period')));
+    await tap(tester, find.text('期間指定'));
+    await tap(tester, find.text('過去7日間'));
+    await tap(tester, find.byKey(const ValueKey('range-start')));
+    final calendar = tester.element(find.byType(CalendarDatePicker));
+    expect(Localizations.localeOf(calendar).languageCode, 'ja');
+    await tap(tester, find.text('選択'));
+    expect(find.text('7日間'), findsOneWidget);
+    await tap(tester, find.text('適用'));
+    expect(find.text('2026年12月8日〜14日'), findsOneWidget);
+    await tap(tester, find.text('履歴'));
+    await chooseLanguage(tester, 'zh');
+    expect(find.text('2026年12月8日至14日'), findsOneWidget);
+    expect(find.text('Makan siang'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    await tap(tester, find.text('首页'));
+    expect(find.text('按日'), findsOneWidget);
+    expect(find.text('现金流'), findsOneWidget);
+    expect(find.text('Rp42,000'), findsOneWidget);
+  }, skip: missingLibrary);
+
+  testWidgets('Input dan edit rupiah, grafik, serta rentang bahasa Inggris', (
+    tester,
+  ) async {
+    await launch(tester, language: 'en', onLanguageChanged: (_) async {});
+    expect(find.text('December 2026'), findsOneWidget);
+    await tap(tester, find.byTooltip('Add transaction'));
+    expect(find.text('Income'), findsOneWidget);
+    expect(find.text('Expenses'), findsOneWidget);
+    await tester.enterText(amount, '123456');
+    expect(tester.widget<TextField>(amount).controller!.text, '123,456');
+    await tester.enterText(note, 'Kopi sore');
+    await tap(tester, find.text('Save transaction'));
+    expect(read().expense, 123456);
+    expect(find.text('Rp123,456'), findsOneWidget);
+
+    await tap(tester, find.text('History'));
+    await tester.enterText(find.byType(TextField), 'sOrE');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Kopi sore'));
+    expect(find.text('Edit transaction'), findsOneWidget);
+    expect(tester.widget<TextField>(amount).controller!.text, '123,456');
+    await tester.enterText(amount, '34500');
+    await tap(tester, find.text('Save changes'));
+    expect(read().entries.single.amount, 34500);
+    await tap(tester, find.text('Home'));
+    await tap(tester, find.text('6 months'));
+    await tap(tester, find.text('Categories'));
+    expect(
+      find.descendant(of: find.byType(CashChart), matching: find.text('Food')),
+      findsOneWidget,
+    );
+
+    await tap(tester, find.byKey(const ValueKey('pick-period')));
+    expect(find.text('Monthly'), findsOneWidget);
+    await tap(tester, find.text('Date range'));
+    await tap(tester, find.text('7 days'));
+    await tap(tester, find.text('Apply'));
+    expect(find.text('Kopi sore'), findsOneWidget);
+    await chooseLanguage(tester, 'id');
+    expect(find.text('8–14 Des 2026'), findsOneWidget);
+    expect(find.text('Rp34.500'), findsWidgets);
+  }, skip: missingLibrary);
 
   test(
     'Format rupiah menjaga nilai saat mengetik, menempel, dan menghapus',
@@ -108,6 +315,26 @@ void main() {
       expect(edit(field, '12,50'), field);
       expect(edit(field, '18.50'), field);
       expect(edit(field, 'Rp 37.500').text, '37.500');
+      expect(edit(field, '３７．５００').text, '37.500');
+      final cjk = MoneyFormatter(separator: ',');
+      expect(
+        cjk
+            .formatEditUpdate(
+              TextEditingValue.empty,
+              const TextEditingValue(text: '１２３，４５６'),
+            )
+            .text,
+        '123,456',
+      );
+      expect(
+        cjk
+            .formatEditUpdate(
+              TextEditingValue.empty,
+              const TextEditingValue(text: '１２．５０'),
+            )
+            .text,
+        isEmpty,
+      );
       expect(edit(field, '1.750.00').text, '175.000');
       expect(
         edit(TextEditingValue.empty, '1000000000000').text,
@@ -373,17 +600,7 @@ void main() {
   }, skip: missingLibrary);
 
   testWidgets('Rincian grafik dan penyembunyian nominal', (tester) async {
-    call({
-      'action': 'add',
-      'month': '2026-12',
-      'entry': const Entry(
-        kind: 'expense',
-        amount: 42000,
-        category: 'food',
-        date: '2026-12-13',
-        note: 'Makan siang',
-      ).toJson(),
-    });
+    seedLunch();
     await launch(tester);
     Finder chartText(String label) =>
         find.descendant(of: find.byType(CashChart), matching: find.text(label));

@@ -4,16 +4,22 @@ import 'package:flutter/material.dart';
 
 import 'design.dart';
 import 'models.dart';
+import 'strings.dart';
 
 enum _Scale {
-  sixMonths('6 bulan'),
-  daily('Harian'),
-  weekly('Mingguan'),
-  monthly('Bulanan'),
-  grouped('Periode');
+  sixMonths,
+  daily,
+  weekly,
+  monthly,
+  grouped;
 
-  const _Scale(this.label);
-  final String label;
+  String label(AppLocalizations l10n) => switch (this) {
+    sixMonths => l10n.sixMonths,
+    daily => l10n.daily,
+    weekly => l10n.weekly,
+    monthly => l10n.monthly,
+    grouped => l10n.period,
+  };
 
   static _Scale forBuckets(List<MonthTotal> buckets) {
     final start = buckets.firstOrNull?.start;
@@ -29,37 +35,59 @@ enum _Scale {
         : monthly;
   }
 
-  String tick(MonthTotal bucket, {required bool showYears}) {
-    final lastMonth = monthLabel(bucket.month, short: true);
+  String tick(
+    AppLocalizations l10n,
+    MonthTotal bucket, {
+    required bool showYears,
+  }) {
+    final lastMonth = l10n.monthLabel(bucket.month, short: true);
     if (this == sixMonths) return lastMonth;
+    final language = l10n.localeName.substring(0, 2);
+    final yearFirst = language == 'ja' || language == 'zh';
     final start = bucket.start!;
     final end = bucket.end!;
     final sameMonth = start.substring(0, 7) == bucket.month;
     final firstYear = start.substring(0, 4);
     final lastYear = end.substring(0, 4);
-    var year = showYears ? '\n$lastYear' : '';
+    var year = lastYear;
     if (firstYear != lastYear) {
       year = firstYear.substring(0, 2) == lastYear.substring(0, 2)
-          ? '\n’${firstYear.substring(2)}–’${lastYear.substring(2)}'
-          : '\n$firstYear–\n$lastYear';
+          ? '’${firstYear.substring(2)}–’${lastYear.substring(2)}'
+          : '$firstYear–\n$lastYear';
     }
+    String withYear(String label) {
+      if (!showYears) return label;
+      return yearFirst ? '$year\n$label' : '$label\n$year';
+    }
+
     if (this == daily || this == weekly) {
       if (!sameMonth) {
-        return '${dateLabel(start, short: true)}–\n${dateLabel(end, short: true)}$year';
+        // Numeric dates keep a whole week legible inside one narrow column.
+        String day(String date) => yearFirst
+            ? '${int.parse(date.substring(5, 7))}/${int.parse(date.substring(8))}'
+            : l10n.dateLabel(date, short: true);
+        return withYear('${day(start)}–\n${day(end)}');
       }
       final firstDay = int.parse(start.substring(8));
       final lastDay = int.parse(end.substring(8));
       final days = firstDay == lastDay ? '$firstDay' : '$firstDay–$lastDay';
-      return '$days\n$lastMonth$year';
+      if (yearFirst) return withYear('$lastMonth\n$days日');
+      return withYear(
+        language == 'en' ? '$lastMonth\n$days' : '$days\n$lastMonth',
+      );
     }
-    if (sameMonth) return '$lastMonth$year';
-    return '${monthLabel(start, short: true)}–$lastMonth$year';
+    if (sameMonth) return withYear(lastMonth);
+    final firstMonth = yearFirst
+        ? int.parse(start.substring(5, 7)).toString()
+        : l10n.monthLabel(start, short: true);
+    return withYear('$firstMonth–$lastMonth');
   }
 }
 
-String _bucketLabel(MonthTotal bucket) => bucket.start == null
-    ? monthLabel(bucket.month)
-    : rangeLabel(bucket.start!, bucket.end!);
+String _bucketLabel(AppLocalizations l10n, MonthTotal bucket) =>
+    bucket.start == null
+    ? l10n.monthLabel(bucket.month)
+    : l10n.rangeLabel(bucket.start!, bucket.end!);
 
 class CashChart extends StatefulWidget {
   const CashChart({
@@ -98,6 +126,7 @@ class _CashChartState extends State<CashChart> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final scale = _Scale.forBuckets(widget.months);
     return Container(
       decoration: BoxDecoration(
@@ -115,7 +144,7 @@ class _CashChartState extends State<CashChart> {
             spacing: 6,
             children: [
               Text(
-                _byCategory ? 'Pengeluaran' : 'Arus kas',
+                _byCategory ? l10n.expense : l10n.cashFlow,
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
@@ -124,7 +153,7 @@ class _CashChartState extends State<CashChart> {
                 ),
               ),
               PopupMenuButton<bool>(
-                tooltip: 'Pilih grafik',
+                tooltip: l10n.selectChart,
                 initialValue: _byCategory,
                 position: PopupMenuPosition.under,
                 color: Colors.white,
@@ -132,8 +161,8 @@ class _CashChartState extends State<CashChart> {
                   borderRadius: BorderRadius.circular(16),
                 ),
                 itemBuilder: (_) => [
-                  PopupMenuItem(value: false, child: Text(scale.label)),
-                  const PopupMenuItem(value: true, child: Text('Kategori')),
+                  PopupMenuItem(value: false, child: Text(scale.label(l10n))),
+                  PopupMenuItem(value: true, child: Text(l10n.categoryView)),
                 ],
                 onSelected: (value) => setState(() {
                   _byCategory = value;
@@ -151,7 +180,7 @@ class _CashChartState extends State<CashChart> {
                     children: [
                       Flexible(
                         child: Text(
-                          _byCategory ? 'Kategori' : scale.label,
+                          _byCategory ? l10n.categoryView : scale.label(l10n),
                           style: const TextStyle(
                             color: primary,
                             fontSize: 12,
@@ -178,6 +207,7 @@ class _CashChartState extends State<CashChart> {
   }
 
   List<Widget> _cashFlow(_Scale scale) {
+    final l10n = context.l10n;
     final months = widget.months;
     final showYears =
         scale != _Scale.sixMonths &&
@@ -190,12 +220,12 @@ class _CashChartState extends State<CashChart> {
     final selected = _selected == null || peak == 0 ? null : months[_selected!];
     return [
       const SizedBox(height: 4),
-      const Wrap(
+      Wrap(
         spacing: 18,
         runSpacing: 4,
         children: [
-          _Legend(positive, 'Pemasukan'),
-          _Legend(negative, 'Pengeluaran'),
+          _Legend(positive, l10n.income),
+          _Legend(negative, l10n.expense),
         ],
       ),
       const SizedBox(height: 14),
@@ -217,7 +247,7 @@ class _CashChartState extends State<CashChart> {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            _compact(step * i),
+                            _compact(l10n, step * i),
                             style: const TextStyle(color: muted, fontSize: 11),
                           ),
                         ),
@@ -245,7 +275,7 @@ class _CashChartState extends State<CashChart> {
                           i,
                           step * 3,
                           peak > 0,
-                          scale.tick(months[i], showYears: showYears),
+                          scale.tick(l10n, months[i], showYears: showYears),
                         ),
                       ),
                   ],
@@ -256,8 +286,8 @@ class _CashChartState extends State<CashChart> {
                     child: Center(
                       child: _EmptyChart(
                         scale == _Scale.sixMonths
-                            ? 'Belum ada transaksi dalam 6 bulan ini'
-                            : 'Belum ada transaksi pada periode ini',
+                            ? l10n.emptySixMonths
+                            : l10n.emptyPeriod,
                       ),
                     ),
                   ),
@@ -269,12 +299,12 @@ class _CashChartState extends State<CashChart> {
       if (selected != null && !widget.masked) ...[
         const Divider(height: 24, color: line),
         Text(
-          _bucketLabel(selected),
+          _bucketLabel(l10n, selected),
           style: const TextStyle(color: ink, fontWeight: FontWeight.w700),
         ),
         for (final (label, amount, color) in [
-          ('Pemasukan', selected.income, positive),
-          ('Pengeluaran', selected.expense, negative),
+          (l10n.income, selected.income, positive),
+          (l10n.expense, selected.expense, negative),
         ])
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -285,7 +315,7 @@ class _CashChartState extends State<CashChart> {
               children: [
                 _Legend(color, label),
                 Text(
-                  rupiah(amount),
+                  l10n.rupiah(amount),
                   style: const TextStyle(
                     color: ink,
                     fontWeight: FontWeight.w600,
@@ -299,15 +329,16 @@ class _CashChartState extends State<CashChart> {
   }
 
   Widget _bucketColumn(int index, int ceiling, bool hasData, String tick) {
+    final l10n = context.l10n;
     final month = widget.months[index];
     final active = (_selected ?? widget.months.length - 1) == index && hasData;
     final interactive = hasData && !widget.masked;
-    final name = _bucketLabel(month);
+    final name = _bucketLabel(l10n, month);
     return Semantics(
       button: interactive,
       selected: active,
       label: interactive
-          ? '$name, pemasukan ${rupiah(month.income)}, pengeluaran ${rupiah(month.expense)}'
+          ? '$name, ${l10n.income} ${l10n.rupiah(month.income)}, ${l10n.expense} ${l10n.rupiah(month.expense)}'
           : name,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -375,14 +406,15 @@ class _CashChartState extends State<CashChart> {
   }
 
   List<Widget> _breakdown(_Scale scale) {
+    final l10n = context.l10n;
     if (widget.expense == 0 || widget.categories.isEmpty) {
       return [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 64),
           child: _EmptyChart(
             scale == _Scale.sixMonths
-                ? 'Belum ada pengeluaran bulan ini'
-                : 'Belum ada pengeluaran pada periode ini',
+                ? l10n.noExpenseMonth
+                : l10n.noExpensePeriod,
           ),
         ),
       ];
@@ -409,12 +441,12 @@ class _CashChartState extends State<CashChart> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'Total',
-                      style: TextStyle(color: muted, fontSize: 12),
+                    Text(
+                      l10n.total,
+                      style: const TextStyle(color: muted, fontSize: 12),
                     ),
                     Text(
-                      widget.masked ? '••••' : rupiah(widget.expense),
+                      widget.masked ? '••••' : l10n.rupiah(widget.expense),
                       style: const TextStyle(
                         color: ink,
                         fontSize: 16,
@@ -433,6 +465,7 @@ class _CashChartState extends State<CashChart> {
   }
 
   Widget _categoryRow(CategoryTotal item) {
+    final l10n = context.l10n;
     final category = categoryFor('expense', item.category);
     final percent = 100.0 * item.amount / widget.expense;
     return Padding(
@@ -452,7 +485,7 @@ class _CashChartState extends State<CashChart> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  category.label,
+                  l10n.category(item.category),
                   style: const TextStyle(
                     color: ink,
                     fontWeight: FontWeight.w600,
@@ -482,7 +515,7 @@ class _CashChartState extends State<CashChart> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  widget.masked ? '••••' : rupiah(item.amount),
+                  widget.masked ? '••••' : l10n.rupiah(item.amount),
                   style: const TextStyle(
                     color: ink,
                     fontWeight: FontWeight.w700,
@@ -518,16 +551,30 @@ int _gridStep(int peak) {
   ].map((n) => (n * unit).ceil()).firstWhere((n) => n >= target);
 }
 
-String _compact(int value) {
-  for (final (unit, suffix) in [
-    (1000000000000, 'T'),
-    (1000000000, 'M'),
-    (1000000, 'jt'),
-    (1000, 'rb'),
-  ]) {
+String _compact(AppLocalizations l10n, int value) {
+  final language = l10n.localeName.substring(0, 2);
+  final units = switch (language) {
+    'ja' => const [(1000000000000, '兆'), (100000000, '億'), (10000, '万')],
+    'zh' => const [(1000000000000, '万亿'), (100000000, '亿'), (10000, '万')],
+    'en' => const [
+      (1000000000000, 'T'),
+      (1000000000, 'B'),
+      (1000000, 'M'),
+      (1000, 'K'),
+    ],
+    _ => const [
+      (1000000000000, ' T'),
+      (1000000000, ' M'),
+      (1000000, ' jt'),
+      (1000, ' rb'),
+    ],
+  };
+  for (final (unit, suffix) in units) {
     if (value >= unit) {
       final amount = (value / unit).toStringAsFixed(value % unit == 0 ? 0 : 1);
-      return '${amount.replaceFirst('.', ',')} $suffix';
+      return language == 'id'
+          ? '${amount.replaceFirst('.', ',')}$suffix'
+          : '$amount$suffix';
     }
   }
   return '$value';

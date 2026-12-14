@@ -4,6 +4,8 @@ Catat pemasukan dan pengeluaran dalam rupiah, lihat ke mana uangmu pergi, dan ba
 
 **[Unduh APK Android v0.2.0](https://github.com/mdaninas/personal-money-tracker-saku-/releases/download/v0.2.0/Saku-0.2.0.apk)** · [Catatan rilis dan SHA-256](https://github.com/mdaninas/personal-money-tracker-saku-/releases/tag/v0.2.0) · [Panduan pengembang](#panduan-pengembang)
 
+Kode di cabang `main` sudah mendukung [empat bahasa](#mengganti-bahasa) untuk v0.3.0. APK v0.2.0 di atas masih menggunakan bahasa Indonesia saja.
+
 <p align="center">
   <img src="docs/screenshots/beranda.png" width="30%" alt="Beranda dengan saldo dan grafik arus kas enam bulan">
   <img src="docs/screenshots/tambah.png" width="30%" alt="Formulir transaksi berisi nominal, kategori, tanggal, dan catatan">
@@ -19,6 +21,12 @@ Unduh berkas `Saku-0.2.0.apk` dari [GitHub Releases](https://github.com/mdaninas
 Jika versi 0.1.0 dari proyek ini sudah terpasang dengan tanda tangan yang sama, pilih **Perbarui**. **Jangan hapus aplikasi lama untuk memperbarui versi.** Menghapus aplikasi atau data aplikasi dapat menghilangkan seluruh riwayat.
 
 APK ini ditujukan untuk uji pribadi. Paket dibuat dalam mode rilis dengan kunci debug lokal. Pengujian otomatis sudah dijalankan di komputer, tetapi pemasangan dan penggunaan di perangkat Android belum diuji.
+
+## Mengganti bahasa
+
+Di **Beranda** atau **Riwayat**, ketuk ikon bahasa di sebelah kanan kalender. Pilih **Bahasa Indonesia** (bawaan), **English**, **日本語** (Jepang), atau **简体中文** (Mandarin dengan aksara sederhana). Saku langsung mengganti bahasa dan menyimpan pilihan di perangkat.
+
+Kategori, grafik, kalender, dan pemisah ribuan mengikuti bahasa yang dipilih. Misalnya, Rp42.000 tampil sebagai Rp42,000 dalam [tampilan bahasa Inggris](docs/screenshots/english.png). Nilai transaksi tetap dalam rupiah. Catatan yang kamu tulis dan periode yang sedang dibuka tetap sama.
 
 ## Mencatat transaksi
 
@@ -53,17 +61,18 @@ Saku belum memiliki pencadangan, sinkronisasi, atau enkripsi tambahan di tingkat
 
 ## Panduan pengembang
 
-Antarmuka menggunakan Flutter. Rust menangani validasi transaksi, penyimpanan, saldo, dan pengelompokan data grafik. Dart memanggil Rust lewat FFI di isolate terpisah. Kotlin memberikan lokasi penyimpanan privat Android.
+Antarmuka menggunakan Flutter. Rust menangani validasi transaksi, penyimpanan, saldo, dan pengelompokan data grafik. Dart memanggil Rust lewat FFI di isolate terpisah. Kotlin memberikan lokasi penyimpanan privat Android dan menyimpan pilihan bahasa di `SharedPreferences`, terpisah dari berkas transaksi.
 
 ### Menyiapkan proyek
 
-Lingkungan yang digunakan untuk v0.2.0 mencakup Flutter 3.47.0, Dart 3.13, Rust stable dengan rustup, Android SDK 36, dan NDK 28.2.13676358. Pastikan `flutter doctor` mengenali Android SDK dan JDK.
+Lingkungan pengembangan mencakup Flutter 3.47.0, Dart 3.13, Rust stable dengan rustup, Android SDK 36, dan NDK 28.2.13676358. Pastikan `flutter doctor` mengenali Android SDK dan JDK.
 
 ```sh
 git clone https://github.com/mdaninas/personal-money-tracker-saku-.git
 cd personal-money-tracker-saku-
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
 flutter pub get
+flutter gen-l10n
 ```
 
 Jalankan `flutter run` dengan perangkat Android terhubung, atau gunakan perintah berikut untuk membuat APK. Gradle memanggil Cargo untuk ketiga arsitektur Android.
@@ -106,6 +115,7 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 | Lokasi | Fungsi |
 | --- | --- |
 | [lib/](lib/) | Tampilan, formulir, filter, grafik, dan penghubung FFI |
+| [lib/l10n/](lib/l10n/) | Terjemahan dalam berkas ARB. Jalankan `flutter gen-l10n` setelah mengubah teks. |
 | [native/src/ledger.rs](native/src/ledger.rs) | Validasi, perubahan transaksi, dan perhitungan saldo |
 | [native/src/period.rs](native/src/period.rs) | Rentang tanggal dan pengelompokan grafik |
 | [native/src/storage.rs](native/src/storage.rs) | Pembacaan dan penyimpanan berkas transaksi |

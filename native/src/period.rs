@@ -1,7 +1,7 @@
 use crate::Result;
 use serde::Serialize;
 
-const BAD_DATE: &str = "Tanggal tidak valid.";
+const BAD_DATE: &str = "invalidDate";
 
 // Month indices make windows that cross calendar years straightforward.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -108,7 +108,7 @@ impl Totals {
 
 impl Period {
     pub fn new(month: &str, start: Option<String>, end: Option<String>) -> Result<Self> {
-        let selected = Month::parse(month).ok_or("Bulan tidak valid.")?;
+        let selected = Month::parse(month).ok_or("invalidMonth")?;
         let months = match (&start, &end) {
             (None, None) => (selected.0 - 5..=selected.0)
                 .map(|index| Totals {
@@ -120,11 +120,11 @@ impl Period {
                 let first = Date::parse(from)?;
                 let last = Date::parse(to)?;
                 if first > last {
-                    return Err("Tanggal awal harus sebelum atau sama dengan tanggal akhir.");
+                    return Err("invalidRange");
                 }
                 Self::intervals(first, last)
             }
-            _ => return Err("Pilih tanggal awal dan akhir."),
+            _ => return Err("missingRange"),
         };
         Ok(Self {
             start,

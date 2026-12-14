@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'design.dart';
 import 'models.dart';
+import 'strings.dart';
 
 class Editor extends StatefulWidget {
   const Editor({
@@ -24,15 +25,31 @@ class Editor extends StatefulWidget {
 }
 
 class _EditorState extends State<Editor> {
-  late final _amount = TextEditingController(
-    text: widget.entry == null ? '' : thousands(widget.entry!.amount),
-  );
+  final _amount = TextEditingController();
+  String? _groupSeparator;
   late final _note = TextEditingController(text: widget.entry?.note);
   late DateTime _date = widget.initialDate;
   late String _kind = widget.entry?.kind ?? 'expense';
   late String _category = widget.entry?.category ?? 'food';
   bool _saving = false;
   String? _error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final d = context.l10n;
+    final previous = _groupSeparator;
+    if (previous == null) {
+      final entry = widget.entry;
+      if (entry != null) _amount.text = d.thousands(entry.amount);
+    } else if (previous != d.groupSeparator) {
+      // Both supported separators occupy one character, so keep the selection.
+      _amount.value = _amount.value.copyWith(
+        text: _amount.text.replaceAll(previous, d.groupSeparator),
+      );
+    }
+    _groupSeparator = d.groupSeparator;
+  }
 
   @override
   void dispose() {
@@ -44,14 +61,15 @@ class _EditorState extends State<Editor> {
   Future<void> _submit({bool delete = false}) async {
     if (_saving) return;
     FocusScope.of(context).unfocus();
-    final raw = _amount.text.replaceAll('.', '');
+    final d = context.l10n;
+    final raw = _amount.text.replaceAll(d.groupSeparator, '');
     if (!delete && raw.length > 12) {
-      setState(() => _error = 'Nominal maksimal Rp999.999.999.999.');
+      setState(() => _error = d.amountMax);
       return;
     }
     final amount = int.tryParse(raw) ?? 0;
     if (!delete && amount <= 0) {
-      setState(() => _error = 'Masukkan nominal lebih dari Rp0.');
+      setState(() => _error = d.amountPositive);
       return;
     }
     setState(() {
@@ -85,32 +103,29 @@ class _EditorState extends State<Editor> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = e is LedgerError
-            ? e.message
-            : 'Transaksi gagal disimpan. Coba lagi.';
+        _error = e is LedgerError ? d.errorText(e.message) : d.saveFailed;
       });
     }
   }
 
   Future<void> _confirmDelete() async {
     FocusScope.of(context).unfocus();
+    final d = context.l10n;
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
-        title: const Text('Hapus transaksi?', style: heading),
-        content: const Text(
-          'Transaksi akan dihapus dari riwayat dan saldo akan dihitung ulang.',
-        ),
+        title: Text(d.deleteQuestion, style: heading),
+        content: Text(d.deleteHint),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Batal'),
+            child: Text(d.cancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: redText),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus'),
+            child: Text(d.delete),
           ),
         ],
       ),
@@ -120,41 +135,40 @@ class _EditorState extends State<Editor> {
 
   Future<void> _pickDate() async {
     FocusScope.of(context).unfocus();
+    final d = context.l10n;
     final result = await showDatePicker(
       context: context,
       initialDate: _date,
       firstDate: DateTime(1900),
       lastDate: DateTime(2100, 12, 31),
-      helpText: 'Pilih tanggal transaksi',
-      confirmText: 'Pilih',
+      helpText: d.pickEntryDate,
+      confirmText: d.choose,
     );
     if (result != null && mounted) setState(() => _date = result);
   }
 
   @override
   Widget build(BuildContext context) {
+    final d = context.l10n;
     final editing = widget.entry != null;
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
-          title: Text(
-            editing ? 'Ubah transaksi' : 'Tambah transaksi',
-            style: heading,
-          ),
+          title: Text(editing ? d.editEntry : d.addEntry, style: heading),
           centerTitle: true,
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           leading: IconButton(
-            tooltip: 'Kembali',
+            tooltip: d.back,
             onPressed: () => Navigator.maybePop(context),
             icon: const Icon(LucideIcons.arrowLeft, size: 22),
           ),
           actions: [
             if (editing)
               IconButton(
-                tooltip: 'Hapus transaksi',
+                tooltip: d.deleteEntry,
                 onPressed: _saving ? null : _confirmDelete,
                 icon: const Icon(LucideIcons.trash2, color: redText, size: 21),
               ),
@@ -186,12 +200,14 @@ class _EditorState extends State<Editor> {
                             },
                           ),
                           const SizedBox(height: 28),
-                          const Text('Nominal', style: label),
+                          Text(d.amount, style: label),
                           const SizedBox(height: 4),
                           TextField(
                             key: const ValueKey('amount'),
                             controller: _amount,
-                            inputFormatters: [MoneyFormatter()],
+                            inputFormatters: [
+                              MoneyFormatter(separator: d.groupSeparator),
+                            ],
                             keyboardType: TextInputType.number,
                             textInputAction: TextInputAction.done,
                             style: const TextStyle(
@@ -222,7 +238,7 @@ class _EditorState extends State<Editor> {
                             },
                           ),
                           const SizedBox(height: 24),
-                          const Text('Kategori', style: label),
+                          Text(d.categoryView, style: label),
                           const SizedBox(height: 12),
                           LayoutBuilder(
                             builder: (context, box) {
@@ -242,7 +258,7 @@ class _EditorState extends State<Editor> {
                             },
                           ),
                           const SizedBox(height: 22),
-                          const Text('Tanggal', style: label),
+                          Text(d.date, style: label),
                           const SizedBox(height: 9),
                           Material(
                             shape: RoundedRectangleBorder(
@@ -265,7 +281,7 @@ class _EditorState extends State<Editor> {
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Text(
-                                        dateLabel(isoDate(_date)),
+                                        d.dateLabel(isoDate(_date)),
                                         style: label.copyWith(
                                           fontWeight: FontWeight.w500,
                                         ),
@@ -283,21 +299,16 @@ class _EditorState extends State<Editor> {
                           ),
                           if (widget.period.isRange &&
                               !widget.period.contains(isoDate(_date)))
-                            const Padding(
-                              padding: EdgeInsets.only(top: 8),
-                              child: Text(
-                                'Tanggal ini di luar periode pilihan. Transaksi akan tersimpan, tetapi tidak terlihat dengan filter ini.',
-                                style: detail,
-                              ),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(d.outsidePeriod, style: detail),
                             ),
                           const SizedBox(height: 22),
-                          const Row(
+                          Row(
                             children: [
-                              Flexible(child: Text('Catatan', style: label)),
-                              SizedBox(width: 6),
-                              Flexible(
-                                child: Text('(opsional)', style: detail),
-                              ),
+                              Flexible(child: Text(d.note, style: label)),
+                              const SizedBox(width: 6),
+                              Flexible(child: Text(d.optional, style: detail)),
                             ],
                           ),
                           const SizedBox(height: 9),
@@ -308,8 +319,8 @@ class _EditorState extends State<Editor> {
                             textCapitalization: TextCapitalization.sentences,
                             decoration: InputDecoration(
                               hintText: _kind == 'income'
-                                  ? 'Misalnya, gaji bulanan'
-                                  : 'Misalnya, makan siang',
+                                  ? d.incomeExample
+                                  : d.expenseExample,
                               counterText: '',
                               hintStyle: detail.copyWith(fontSize: 14),
                               border: OutlineInputBorder(
@@ -358,9 +369,7 @@ class _EditorState extends State<Editor> {
                                   ),
                                 )
                               : Text(
-                                  editing
-                                      ? 'Simpan perubahan'
-                                      : 'Simpan transaksi',
+                                  editing ? d.saveChanges : d.saveEntry,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 16,
@@ -419,7 +428,7 @@ class _EditorState extends State<Editor> {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  category.label,
+                  context.l10n.category(category.id),
                   style: detail.copyWith(
                     color: selected ? primary : ink,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
@@ -445,6 +454,7 @@ class ColoredSegments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d = context.l10n;
     return Container(
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
@@ -454,8 +464,8 @@ class ColoredSegments extends StatelessWidget {
       child: Row(
         children: [
           for (final (id, name, icon, color) in [
-            ('expense', 'Pengeluaran', LucideIcons.arrowUpRight, redText),
-            ('income', 'Pemasukan', LucideIcons.arrowDownLeft, greenText),
+            ('expense', d.expense, LucideIcons.arrowUpRight, redText),
+            ('income', d.income, LucideIcons.arrowDownLeft, greenText),
           ])
             Expanded(
               child: Semantics(
@@ -497,14 +507,30 @@ class ColoredSegments extends StatelessWidget {
 }
 
 class MoneyFormatter extends TextInputFormatter {
+  MoneyFormatter({this.separator = '.'})
+    : assert(separator == '.' || separator == ','),
+      _pastedAmount = RegExp(
+        r'^(?:Rp\s*)?(?:\d+|\d{1,3}(?:'
+        '${RegExp.escape(separator)}'
+        r'\d{3})+)$',
+        caseSensitive: false,
+      );
+
+  final String separator;
+  final RegExp _pastedAmount;
+
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    // Validate pasted text separately from the grouping dots we inserted.
+    // Validate pasted text separately from the grouping marks we inserted.
     final old = oldValue.text;
-    final next = newValue.text;
+    // Japanese and Chinese keyboards can send full-width digits and commas.
+    final next = newValue.text.replaceAllMapped(
+      RegExp('[０-９，．]'),
+      (match) => String.fromCharCode(match[0]!.codeUnitAt(0) - 0xFEE0),
+    );
     final start = oldValue.selection.isValid ? oldValue.selection.start : 0;
     final end = oldValue.selection.isValid
         ? oldValue.selection.end
@@ -524,10 +550,7 @@ class MoneyFormatter extends TextInputFormatter {
     if (!deleting &&
         added.isNotEmpty &&
         !RegExp(r'^\d+$').hasMatch(added) &&
-        !RegExp(
-          r'^(?:Rp\s*)?(?:\d+|\d{1,3}(?:\.\d{3})+)$',
-          caseSensitive: false,
-        ).hasMatch(next)) {
+        !_pastedAmount.hasMatch(next)) {
       return oldValue;
     }
     final digits = next.replaceAll(RegExp(r'\D'), '');
@@ -539,21 +562,21 @@ class MoneyFormatter extends TextInputFormatter {
         selection: TextSelection.collapsed(offset: digits.length),
       );
     }
-    final formatted = thousands(int.parse(digits));
+    final formatted = thousands(int.parse(digits), separator: separator);
     final cursor = newValue.selection.extentOffset.clamp(
       0,
       newValue.text.length,
     );
-    final rightDigits = newValue.text
+    final rightDigits = next
         .substring(cursor)
         .replaceAll(RegExp(r'\D'), '')
         .length;
     var offset = formatted.length;
     for (int remaining = rightDigits; remaining > 0 && offset > 0;) {
-      if (formatted[--offset] != '.') remaining--;
+      if (formatted[--offset] != separator) remaining--;
     }
     if (offset > 0 &&
-        formatted[offset - 1] == '.' &&
+        formatted[offset - 1] == separator &&
         next.length < old.length) {
       offset--;
     }

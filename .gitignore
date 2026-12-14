@@ -51,6 +51,7 @@ app.*.map.json
 /native/target/
 /android/app/src/main/jniLibs/
 /dist/
+/lib/l10n/generated/
 
 # Data transaksi dan kredensial lokal
 ledger.json

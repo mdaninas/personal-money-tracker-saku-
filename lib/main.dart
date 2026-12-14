@@ -1,40 +1,70 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'balance.dart';
 import 'chart.dart';
 import 'design.dart';
+import 'device.dart';
 import 'editor.dart';
+import 'language.dart';
 import 'ledger.dart';
 import 'models.dart';
 import 'period.dart';
+import 'strings.dart';
 import 'transactions.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   LucideIcons.forceCompileTimeTreeShaking();
   LicenseRegistry.addLicense(() async* {
     final license = await rootBundle.loadString('assets/fonts/OFL.txt');
     yield LicenseEntryWithLineBreaks(['Plus Jakarta Sans'], license);
   });
-  runApp(const SakuApp());
+  runApp(
+    SakuApp(
+      initialLanguage: await readLanguage(),
+      onLanguageChanged: saveLanguage,
+    ),
+  );
 }
 
-class SakuApp extends StatelessWidget {
-  const SakuApp({super.key, this.ledger = androidLedger, this.today});
+class SakuApp extends StatefulWidget {
+  const SakuApp({
+    super.key,
+    this.ledger = androidLedger,
+    this.today,
+    this.initialLanguage = 'id',
+    this.onLanguageChanged,
+  });
 
   final Ledger ledger;
   final DateTime? today;
+  final String initialLanguage;
+  final Future<void> Function(String)? onLanguageChanged;
+
+  @override
+  State<SakuApp> createState() => _SakuAppState();
+}
+
+class _SakuAppState extends State<SakuApp> {
+  late String _language = languageNames.containsKey(widget.initialLanguage)
+      ? widget.initialLanguage
+      : 'id';
+
+  Future<void> _changeLanguage(String code) async {
+    await widget.onLanguageChanged?.call(code);
+    if (mounted) setState(() => _language = code);
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Saku',
     debugShowCheckedModeBanner: false,
-    locale: const Locale('id'),
-    supportedLocales: const [Locale('id')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    locale: Locale(_language),
+    supportedLocales: AppLocalizations.supportedLocales,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
     theme: ThemeData(
       useMaterial3: true,
       fontFamily: 'PlusJakarta',
@@ -47,12 +77,17 @@ class SakuApp extends StatelessWidget {
       ),
       visualDensity: VisualDensity.standard,
     ),
-    home: _Home(ledger: ledger, today: today),
+    home: _Home(
+      ledger: widget.ledger,
+      today: widget.today,
+      setLanguage: _changeLanguage,
+    ),
   );
 }
 
 class _Home extends StatefulWidget {
-  const _Home({required this.ledger, this.today});
+  const _Home({required this.ledger, this.today, required this.setLanguage});
+  final Future<void> Function(String) setLanguage;
   final Ledger ledger;
   final DateTime? today;
 
@@ -88,14 +123,13 @@ class _HomeState extends State<_Home> {
       if (mounted) setState(() => _book = result);
     } catch (e) {
       if (!mounted) return;
-      final error = e is LedgerError
-          ? e.message
-          : 'Penyimpanan tidak dapat dibuka.';
+      final error = e is LedgerError ? e.message : 'storageFailed';
       if (_book == null) {
         setState(() => _error = error);
       } else {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.l10n.errorText(error))));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -169,11 +203,15 @@ class _HomeState extends State<_Home> {
                         size: 36,
                       ),
                       const SizedBox(height: 14),
-                      Text(_error!, textAlign: TextAlign.center),
+                      Text(
+                        context.l10n.errorText(_error!),
+                        textAlign: TextAlign.center,
+                      ),
                       TextButton(
                         onPressed: () => _load(monthly(isoMonth(today))),
-                        child: const Text('Coba lagi'),
+                        child: Text(context.l10n.retry),
                       ),
+                      LanguageButton(onChanged: widget.setLanguage),
                     ],
                   ),
                 ),
@@ -235,14 +273,15 @@ class _HomeState extends State<_Home> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(
+            flex: 2,
             child: Align(
               alignment: Alignment.centerLeft,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: _history
-                    ? const Text(
-                        'Riwayat',
-                        style: TextStyle(
+                    ? Text(
+                        context.l10n.history,
+                        style: const TextStyle(
                           fontSize: 25,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -1,
@@ -253,49 +292,61 @@ class _HomeState extends State<_Home> {
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          Flexible(
-            flex: 2,
-            child: Material(
-              color: Colors.white,
-              shape: const StadiumBorder(side: BorderSide(color: line)),
-              child: InkWell(
-                key: const ValueKey('pick-period'),
-                onTap: _loading ? null : _pickPeriod,
-                customBorder: const StadiumBorder(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 12,
-                    horizontal: 14,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        LucideIcons.calendarDays,
-                        size: 16,
-                        color: primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            period.isRange
-                                ? rangeLabel(period.start!, period.end!)
-                                : monthLabel(period.month),
-                            style: label.copyWith(fontSize: 13),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Material(
+                color: Colors.white,
+                shape: const StadiumBorder(side: BorderSide(color: line)),
+                child: InkWell(
+                  key: const ValueKey('pick-period'),
+                  onTap: _loading ? null : _pickPeriod,
+                  customBorder: const StadiumBorder(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          LucideIcons.calendarDays,
+                          size: 16,
+                          color: primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              period.isRange
+                                  ? context.l10n.rangeLabel(
+                                      period.start!,
+                                      period.end!,
+                                    )
+                                  : context.l10n.monthLabel(period.month),
+                              style: label.copyWith(fontSize: 13),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 7),
-                      const Icon(LucideIcons.chevronDown, size: 15, color: ink),
-                    ],
+                        const SizedBox(width: 7),
+                        const Icon(
+                          LucideIcons.chevronDown,
+                          size: 15,
+                          color: ink,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
+          const SizedBox(width: 6),
+          LanguageButton(onChanged: widget.setLanguage),
         ],
       ),
     );
@@ -323,16 +374,19 @@ class _HomeState extends State<_Home> {
           const SizedBox(height: 12),
           Row(
             children: [
-              const Expanded(child: Text('Transaksi terbaru', style: heading)),
+              Expanded(child: Text(context.l10n.recent, style: heading)),
               if (book.entries.isNotEmpty)
                 TextButton(
                   onPressed: () => _switchTab(true),
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.only(left: 8),
                   ),
-                  child: const Text(
-                    'Lihat semua',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  child: Text(
+                    context.l10n.viewAll,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
             ],
@@ -362,10 +416,10 @@ class _HomeState extends State<_Home> {
                       Expanded(
                         child: Text(
                           book.count == 0
-                              ? 'Catat transaksi pertama'
+                              ? context.l10n.firstEntry
                               : book.period.isRange
-                              ? 'Catat transaksi pada periode ini'
-                              : 'Catat transaksi bulan ini',
+                              ? context.l10n.addInPeriod
+                              : context.l10n.addInMonth,
                           style: label.copyWith(color: primary),
                         ),
                       ),
@@ -413,11 +467,11 @@ class _HomeState extends State<_Home> {
             constraints: const BoxConstraints(maxWidth: 560),
             child: Row(
               children: [
-                _tab(false, LucideIcons.house, 'Beranda'),
+                _tab(false, LucideIcons.house, context.l10n.home),
                 Transform.translate(
                   offset: const Offset(0, -7),
                   child: FloatingActionButton(
-                    tooltip: 'Tambah transaksi',
+                    tooltip: context.l10n.addEntry,
                     onPressed: _loading ? null : _edit,
                     elevation: 4,
                     highlightElevation: 6,
@@ -427,7 +481,7 @@ class _HomeState extends State<_Home> {
                     child: const Icon(LucideIcons.plus, size: 28),
                   ),
                 ),
-                _tab(true, LucideIcons.history, 'Riwayat'),
+                _tab(true, LucideIcons.history, context.l10n.history),
               ],
             ),
           ),
