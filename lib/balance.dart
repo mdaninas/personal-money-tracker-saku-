@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'currency.dart';
 import 'design.dart';
 import 'models.dart';
 import 'strings.dart';
@@ -125,6 +126,26 @@ class BalanceCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0x29FFFFFF),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          context.currency.code,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: .45,
+                          ),
+                        ),
+                      ),
                       IconButton(
                         style: IconButton.styleFrom(
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -151,8 +172,8 @@ class BalanceCard extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         masked
-                            ? hiddenAmount
-                            : l10n.rupiah(
+                            ? context.maskedMoney
+                            : context.money(
                                 book.period.isRange ? book.net : book.balance,
                               ),
                         style: const TextStyle(
@@ -171,9 +192,9 @@ class BalanceCard extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _total(l10n, true, book.income)),
+                      Expanded(child: _total(context, true, book.income)),
                       const SizedBox(width: 16),
-                      Expanded(child: _total(l10n, false, book.expense)),
+                      Expanded(child: _total(context, false, book.expense)),
                     ],
                   ),
                 ],
@@ -185,7 +206,8 @@ class BalanceCard extends StatelessWidget {
     );
   }
 
-  Widget _total(AppLocalizations l10n, bool isIncome, int amount) {
+  Widget _total(BuildContext context, bool isIncome, int amount) {
+    final l10n = context.l10n;
     final color = isIncome ? const Color(0xff88FFD5) : const Color(0xffFFC0A9);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -224,7 +246,7 @@ class BalanceCard extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            masked ? hiddenAmount : l10n.rupiah(amount),
+            masked ? context.maskedMoney : context.money(amount),
             style: const TextStyle(
               fontSize: 17,
               color: Colors.white,

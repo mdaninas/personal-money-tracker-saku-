@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saku/chart.dart';
+import 'package:saku/currency.dart';
 import 'package:saku/device.dart';
 import 'package:saku/editor.dart';
 import 'package:saku/ledger.dart';
@@ -34,8 +35,7 @@ void main() {
     final directory = Directory.systemTemp.createTempSync('saku-test-');
     ledger = File('${directory.path}/ledger.json');
     addTearDown(() {
-      if (ledger.existsSync()) ledger.deleteSync();
-      directory.deleteSync();
+      directory.deleteSync(recursive: true);
     });
   });
 
@@ -68,8 +68,8 @@ void main() {
 
   Future<void> launch(
     WidgetTester tester, {
-    String language = 'id',
-    Future<void> Function(String)? onLanguageChanged,
+    Preferences settings = const (language: 'id', currency: Currency.idr),
+    Future<void> Function(Preferences)? onSettingsChanged,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
@@ -78,8 +78,8 @@ void main() {
       SakuApp(
         ledger: (request) async => call(request),
         today: DateTime(2026, 12, 14),
-        initialLanguage: language,
-        onLanguageChanged: onLanguageChanged,
+        initialSettings: settings,
+        onSettingsChanged: onSettingsChanged,
       ),
     );
     await tester.pumpAndSettle();
@@ -95,9 +95,17 @@ void main() {
   final amount = find.byKey(const ValueKey('amount'));
   final note = find.byKey(const ValueKey('note'));
 
-  Future<void> chooseLanguage(WidgetTester tester, String code) async {
+  Future<void> chooseLanguage(
+    WidgetTester tester,
+    String code, {
+    Currency? currency,
+  }) async {
     await tap(tester, find.byKey(const ValueKey('pick-language')));
     await tap(tester, find.byKey(ValueKey('language-$code')));
+    if (currency != null) {
+      await tap(tester, find.byKey(ValueKey('currency-${currency.code}')));
+    }
+    await tap(tester, find.byKey(const ValueKey('apply-settings')));
   }
 
   testWidgets(
@@ -106,14 +114,14 @@ void main() {
       const files = MethodChannel('id.sakuku.saku/files');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      String? stored;
+      Map<Object?, Object?> stored = {};
       messenger.setMockMethodCallHandler(files, (call) async {
-        if (call.method == 'readLanguage') return stored;
-        if (call.method == 'saveLanguage') {
-          if (call.arguments == 'en') {
+        if (call.method == 'readPreferences') return stored;
+        if (call.method == 'savePreferences') {
+          if (call.arguments['language'] == 'en') {
             throw PlatformException(code: 'writeFailed');
           }
-          stored = call.arguments as String;
+          stored = call.arguments as Map<Object?, Object?>;
           return null;
         }
         throw MissingPluginException();
@@ -122,25 +130,25 @@ void main() {
       ledger.writeAsStringSync('{');
       await launch(
         tester,
-        language: await readLanguage(),
-        onLanguageChanged: saveLanguage,
+        settings: await readPreferences(),
+        onSettingsChanged: savePreferences,
       );
       expect(
         find.text('Data tidak dapat dibaca. File asli tetap disimpan.'),
         findsOneWidget,
       );
-      await chooseLanguage(tester, 'ja');
-      expect(stored, 'ja');
+      await chooseLanguage(tester, 'ja', currency: Currency.idr);
+      expect(stored, {'language': 'ja', 'currency': 'IDR'});
       await tester.pumpWidget(const SizedBox.shrink());
       await launch(
         tester,
-        language: await readLanguage(),
-        onLanguageChanged: saveLanguage,
+        settings: await readPreferences(),
+        onSettingsChanged: savePreferences,
       );
       expect(find.text('データを読み込めませんでした。元のファイルは保持されています。'), findsOneWidget);
       await chooseLanguage(tester, 'en');
-      expect(find.text('言語を保存できませんでした。もう一度お試しください。'), findsOneWidget);
-      expect(stored, 'ja');
+      expect(find.text('設定を保存できませんでした。もう一度お試しください。'), findsOneWidget);
+      expect(stored, {'language': 'ja', 'currency': 'IDR'});
       expect(ledger.readAsStringSync(), '{');
     },
     skip: missingLibrary,
@@ -161,13 +169,111 @@ void main() {
   }
 
   testWidgets(
+    'Mata uang bawaan terpisah dan transaksi rupiah lama tetap utuh',
+    (tester) async {
+      seedLunch();
+      final original = ledger.readAsStringSync();
+      final saved = <Preferences>[];
+      await launch(
+        tester,
+        onSettingsChanged: (settings) async => saved.add(settings),
+      );
+      tester.view.physicalSize = const Size(320, 620);
+      await tester.pumpAndSettle();
+      for (final (lang, iso, add, submit, input, displayed, stored) in [
+        (
+          'en',
+          'USD',
+          'Add transaction',
+          'Save transaction',
+          '1234.56',
+          r'$1,234.56',
+          123456,
+        ),
+        ('ja', 'JPY', '取引を追加', '取引を保存', '３５００', '¥3,500', 3500),
+        ('zh', 'CNY', '添加交易', '保存交易', '０．０１', 'CN¥0.01', 1),
+      ]) {
+        await chooseLanguage(tester, lang);
+        expect(saved.last.currency.code, iso);
+        expect(find.text(iso), findsOneWidget);
+        expect(find.text('Makan siang'), findsNothing);
+        await tap(tester, find.byTooltip(add));
+        await tester.enterText(amount, input);
+        await tester.enterText(note, 'Item $iso');
+        await tap(tester, find.text(submit));
+        expect(find.text(displayed), findsOneWidget);
+        final current = call({
+          'action': 'view',
+          'currency': iso,
+          'month': '2026-12',
+        });
+        expect(current.entries.single.amount, stored);
+        expect(current.balance, -stored);
+        expect(current.categories.single.amount, stored);
+        expect(current.months.last.expense, stored);
+      }
+      await chooseLanguage(tester, 'en');
+      expect(find.text('Item USD'), findsOneWidget);
+      expect(find.text('Item CNY'), findsNothing);
+      await tap(tester, find.text('Item USD'));
+      expect(tester.widget<TextField>(amount).controller!.text, '1,234.56');
+      await tester.enterText(amount, '0.01');
+      await tap(tester, find.text('Save changes'));
+      await tap(tester, find.text('Dec'));
+      final chart = find.byType(CashChart);
+      expect(
+        find.descendant(of: chart, matching: find.text(r'$0.01')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: chart, matching: find.text('0.01')),
+        findsOneWidget,
+      );
+      await tap(tester, find.byTooltip('Hide amounts'));
+      expect(find.textContaining('0.01'), findsNothing);
+      await chooseLanguage(tester, 'id');
+      expect(find.textContaining('42.000'), findsNothing);
+      await tap(tester, find.byTooltip('Tampilkan nominal'));
+      expect(find.text('Rp42.000'), findsOneWidget);
+      expect(find.text('Makan siang'), findsOneWidget);
+      expect(ledger.readAsStringSync(), original);
+    },
+    skip: missingLibrary,
+  );
+
+  testWidgets('Mengganti mata uang saja mempertahankan bahasa dan filter', (
+    tester,
+  ) async {
+    seedLunch();
+    await launch(tester);
+    await tap(tester, find.byKey(const ValueKey('pick-period')));
+    await tap(tester, find.text('Rentang tanggal'));
+    await tap(tester, find.text('7 hari terakhir'));
+    await tap(tester, find.text('Terapkan'));
+    await tap(tester, find.byKey(const ValueKey('pick-language')));
+    await tap(tester, find.byKey(const ValueKey('currency-USD')));
+    await tap(tester, find.byKey(const ValueKey('apply-settings')));
+    expect(find.text('8–14 Des 2026'), findsOneWidget);
+    expect(find.text('Makan siang'), findsNothing);
+    await tap(tester, find.byTooltip('Tambah transaksi'));
+    await tester.enterText(amount, '12,45');
+    await tap(tester, find.text('Simpan transaksi'));
+    expect(find.text(r'$12,45'), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey('pick-language')));
+    await tap(tester, find.byKey(const ValueKey('currency-IDR')));
+    await tap(tester, find.byTooltip('Tutup'));
+    expect(find.text(r'$12,45'), findsOneWidget);
+    expect(read().entries.single.amount, 42000);
+  }, skip: missingLibrary);
+
+  testWidgets(
     'Ganti bahasa di layar kecil tanpa mengubah catatan dan nominal',
     (tester) async {
       seedLunch();
       final changes = <String>[];
       await launch(
         tester,
-        onLanguageChanged: (code) async => changes.add(code),
+        onSettingsChanged: (settings) async => changes.add(settings.language),
       );
       tester.view.physicalSize = const Size(320, 620);
       await tester.pumpAndSettle();
@@ -184,7 +290,7 @@ void main() {
           'Desember 2026',
         ),
       ]) {
-        await chooseLanguage(tester, code);
+        await chooseLanguage(tester, code, currency: Currency.idr);
         expect(find.text(home), findsOneWidget);
         expect(find.text(month), findsOneWidget);
         expect(
@@ -229,7 +335,7 @@ void main() {
     tester,
   ) async {
     seedLunch();
-    await launch(tester, language: 'ja');
+    await launch(tester, settings: (language: 'ja', currency: Currency.idr));
     await tap(tester, find.byKey(const ValueKey('pick-period')));
     await tap(tester, find.text('期間指定'));
     await tap(tester, find.text('過去7日間'));
@@ -241,7 +347,7 @@ void main() {
     await tap(tester, find.text('適用'));
     expect(find.text('2026年12月8日〜14日'), findsOneWidget);
     await tap(tester, find.text('履歴'));
-    await chooseLanguage(tester, 'zh');
+    await chooseLanguage(tester, 'zh', currency: Currency.idr);
     expect(find.text('2026年12月8日至14日'), findsOneWidget);
     expect(find.text('Makan siang'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
@@ -254,7 +360,7 @@ void main() {
   testWidgets('Input dan edit rupiah, grafik, serta rentang bahasa Inggris', (
     tester,
   ) async {
-    await launch(tester, language: 'en', onLanguageChanged: (_) async {});
+    await launch(tester, settings: (language: 'en', currency: Currency.idr));
     expect(find.text('December 2026'), findsOneWidget);
     await tap(tester, find.byTooltip('Add transaction'));
     expect(find.text('Income'), findsOneWidget);

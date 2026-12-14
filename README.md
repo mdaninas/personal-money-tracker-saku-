@@ -1,10 +1,8 @@
 # Saku
 
-Catat pemasukan dan pengeluaran dalam rupiah, lihat ke mana uangmu pergi, dan bandingkan arus kas dari bulan ke bulan. Saku berjalan di Android tanpa akun dan tanpa koneksi internet.
+Catat pemasukan dan pengeluaran dalam rupiah, dolar AS, yen Jepang, atau yuan Tiongkok. Lihat pengeluaran per kategori dan bandingkan arus kas dari bulan ke bulan. Saku berjalan di Android tanpa akun dan tanpa koneksi internet.
 
-**[Unduh APK Android v0.2.0](https://github.com/mdaninas/personal-money-tracker-saku-/releases/download/v0.2.0/Saku-0.2.0.apk)** · [Catatan rilis dan SHA-256](https://github.com/mdaninas/personal-money-tracker-saku-/releases/tag/v0.2.0) · [Panduan pengembang](#panduan-pengembang)
-
-Kode di cabang `main` sudah mendukung [empat bahasa](#mengganti-bahasa) untuk v0.3.0. APK v0.2.0 di atas masih menggunakan bahasa Indonesia saja.
+**[Unduh APK Android v0.4.0](https://github.com/mdaninas/personal-money-tracker-saku-/releases/download/v0.4.0/Saku-0.4.0.apk)** · [Catatan rilis dan SHA-256](https://github.com/mdaninas/personal-money-tracker-saku-/releases/tag/v0.4.0) · [Panduan pengembang](#panduan-pengembang)
 
 <p align="center">
   <img src="docs/screenshots/beranda.png" width="30%" alt="Beranda dengan saldo dan grafik arus kas enam bulan">
@@ -16,21 +14,30 @@ Kode di cabang `main` sudah mendukung [empat bahasa](#mengganti-bahasa) untuk v0
 
 ## Instalasi
 
-Unduh berkas `Saku-0.2.0.apk` dari [GitHub Releases](https://github.com/mdaninas/personal-money-tracker-saku-/releases) dan buka di perangkat dengan Android 7.0 atau lebih baru. APK mendukung `arm64-v8a`, `armeabi-v7a`, dan `x86_64`.
+Unduh berkas `Saku-0.4.0.apk` dari [GitHub Releases](https://github.com/mdaninas/personal-money-tracker-saku-/releases) dan buka di perangkat dengan Android 7.0 atau lebih baru. APK mendukung `arm64-v8a`, `armeabi-v7a`, dan `x86_64`.
 
-Jika versi 0.1.0 dari proyek ini sudah terpasang dengan tanda tangan yang sama, pilih **Perbarui**. **Jangan hapus aplikasi lama untuk memperbarui versi.** Menghapus aplikasi atau data aplikasi dapat menghilangkan seluruh riwayat.
+Jika Saku sudah terpasang dengan tanda tangan yang sama, pilih **Perbarui**. **Jangan hapus aplikasi lama untuk memperbarui versi.** Menghapus aplikasi atau data aplikasi dapat menghilangkan seluruh riwayat.
 
 APK ini ditujukan untuk uji pribadi. Paket dibuat dalam mode rilis dengan kunci debug lokal. Pengujian otomatis sudah dijalankan di komputer, tetapi pemasangan dan penggunaan di perangkat Android belum diuji.
 
-## Mengganti bahasa
+## Bahasa dan mata uang
 
-Di **Beranda** atau **Riwayat**, ketuk ikon bahasa di sebelah kanan kalender. Pilih **Bahasa Indonesia** (bawaan), **English**, **日本語** (Jepang), atau **简体中文** (Mandarin dengan aksara sederhana). Saku langsung mengganti bahasa dan menyimpan pilihan di perangkat.
+Ketuk ikon bahasa di sebelah kanan kalender pada **Beranda** atau **Riwayat**. Pilih bahasa untuk melihat mata uang bawaannya. Kamu bisa memilih mata uang lain sebelum mengetuk **Terapkan**. Saku menyimpan kedua pilihan di perangkat.
 
-Kategori, grafik, kalender, dan pemisah ribuan mengikuti bahasa yang dipilih. Misalnya, Rp42.000 tampil sebagai Rp42,000 dalam [tampilan bahasa Inggris](docs/screenshots/english.png). Nilai transaksi tetap dalam rupiah. Catatan yang kamu tulis dan periode yang sedang dibuka tetap sama.
+| Bahasa | Mata uang bawaan | Contoh nominal |
+| --- | --- | --- |
+| Bahasa Indonesia | IDR · Rupiah Indonesia | Rp12.500 |
+| [English](docs/screenshots/english.png) | USD · Dolar AS | $12.50 |
+| 日本語 | JPY · Yen Jepang | ¥1,250 |
+| 简体中文 | CNY · Yuan Tiongkok | CN¥12.50 |
+
+Setiap mata uang memiliki saldo, riwayat, dan grafik sendiri. Saku tidak melakukan konversi kurs. Saat berganti mata uang, periode pilihan tetap aktif. Jika mata uang baru belum memiliki transaksi, saldonya mulai dari nol.
+
+Transaksi dari versi sebelumnya tetap tercatat dalam **IDR**. Untuk membacanya dalam bahasa Inggris, pilih **English**, lalu **IDR** dan ketuk **Terapkan**. Nominal Rp12.500 akan tampil sebagai Rp12,500 dan isi catatan tetap sama.
 
 ## Mencatat transaksi
 
-1. Ketuk **+** dan pilih **Pemasukan** atau **Pengeluaran**.
+1. Periksa kode mata uang pada kartu saldo. Ketuk **+** dan pilih **Pemasukan** atau **Pengeluaran**.
 2. Masukkan nominal, pilih kategori dan tanggal, lalu tambahkan catatan bila perlu. Ketuk **Simpan transaksi**.
 3. Buka **Riwayat** untuk mencari catatan atau kategori dan menyaring jenis transaksi. Ketuk transaksi untuk mengubah atau menghapusnya.
 
@@ -55,13 +62,15 @@ Ketuk batang grafik untuk melihat nominal persisnya. Pilih **Kategori** dari men
 
 ## Penyimpanan data
 
-Rust menyimpan transaksi di `ledger.json` dalam direktori privat Android `noBackupFilesDir`. Nominal disimpan sebagai bilangan bulat dari Rp1 hingga Rp999.999.999.999 per transaksi. Setiap perubahan ditulis ke berkas sementara sebelum menggantikan berkas lama.
+Rust menyimpan transaksi di direktori privat Android `noBackupFilesDir`. Data rupiah tetap memakai `ledger.json`. Mata uang lain memakai `ledger.json.USD`, `ledger.json.JPY`, dan `ledger.json.CNY`. Setiap perubahan ditulis ke berkas sementara sebelum menggantikan berkas lama.
+
+Nominal disimpan sebagai bilangan bulat dari 1 hingga 999.999.999.999 dalam satuan rupiah, sen dolar, yen, atau fen yuan. Satu dolar sama dengan 100 sen dan satu yuan sama dengan 100 fen. USD dan CNY mendukung dua angka desimal.
 
 Saku belum memiliki pencadangan, sinkronisasi, atau enkripsi tambahan di tingkat aplikasi.
 
 ## Panduan pengembang
 
-Antarmuka menggunakan Flutter. Rust menangani validasi transaksi, penyimpanan, saldo, dan pengelompokan data grafik. Dart memanggil Rust lewat FFI di isolate terpisah. Kotlin memberikan lokasi penyimpanan privat Android dan menyimpan pilihan bahasa di `SharedPreferences`, terpisah dari berkas transaksi.
+Antarmuka menggunakan Flutter. Rust menangani validasi transaksi, penyimpanan, saldo, dan pengelompokan data grafik. Dart memanggil Rust lewat FFI di isolate terpisah. Kotlin memberikan lokasi penyimpanan privat Android dan menyimpan pilihan bahasa dan mata uang di `SharedPreferences`, terpisah dari berkas transaksi.
 
 ### Menyiapkan proyek
 
@@ -115,6 +124,7 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 | Lokasi | Fungsi |
 | --- | --- |
 | [lib/](lib/) | Tampilan, formulir, filter, grafik, dan penghubung FFI |
+| [lib/currency.dart](lib/currency.dart) | Mata uang bawaan, satuan terkecil, dan format nominal |
 | [lib/l10n/](lib/l10n/) | Terjemahan dalam berkas ARB. Jalankan `flutter gen-l10n` setelah mengubah teks. |
 | [native/src/ledger.rs](native/src/ledger.rs) | Validasi, perubahan transaksi, dan perhitungan saldo |
 | [native/src/period.rs](native/src/period.rs) | Rentang tanggal dan pengelompokan grafik |

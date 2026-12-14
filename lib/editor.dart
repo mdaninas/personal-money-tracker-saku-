@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'currency.dart';
 import 'design.dart';
 import 'models.dart';
 import 'strings.dart';
@@ -26,7 +27,7 @@ class Editor extends StatefulWidget {
 
 class _EditorState extends State<Editor> {
   final _amount = TextEditingController();
-  String? _groupSeparator;
+  MoneyFormatter? _money;
   late final _note = TextEditingController(text: widget.entry?.note);
   late DateTime _date = widget.initialDate;
   late String _kind = widget.entry?.kind ?? 'expense';
@@ -38,17 +39,23 @@ class _EditorState extends State<Editor> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final d = context.l10n;
-    final previous = _groupSeparator;
+    final currency = Currency.of(context);
+    final previous = _money?.separator;
     if (previous == null) {
       final entry = widget.entry;
-      if (entry != null) _amount.text = d.thousands(entry.amount);
+      if (entry != null) {
+        _amount.text = currency.amount(entry.amount, d.groupSeparator);
+      }
     } else if (previous != d.groupSeparator) {
-      // Both supported separators occupy one character, so keep the selection.
+      // Swap the decimal and grouping marks together, preserving the cursor.
       _amount.value = _amount.value.copyWith(
-        text: _amount.text.replaceAll(previous, d.groupSeparator),
+        text: _amount.text.replaceAllMapped(
+          RegExp(r'[.,]'),
+          (match) => match[0] == previous ? d.groupSeparator : previous,
+        ),
       );
     }
-    _groupSeparator = d.groupSeparator;
+    _money = MoneyFormatter(currency: currency, separator: d.groupSeparator);
   }
 
   @override
@@ -62,14 +69,17 @@ class _EditorState extends State<Editor> {
     if (_saving) return;
     FocusScope.of(context).unfocus();
     final d = context.l10n;
-    final raw = _amount.text.replaceAll(d.groupSeparator, '');
-    if (!delete && raw.length > 12) {
-      setState(() => _error = d.amountMax);
+    final money = _money!;
+    final currency = money.currency;
+    final amount = money.minorUnits(_amount.text);
+    if (!delete && (amount == null || amount > maxMinorUnits)) {
+      final maximum = currency.format(maxMinorUnits, d.groupSeparator);
+      setState(() => _error = d.amountMax(maximum));
       return;
     }
-    final amount = int.tryParse(raw) ?? 0;
-    if (!delete && amount <= 0) {
-      setState(() => _error = d.amountPositive);
+    if (!delete && amount == 0) {
+      final zero = currency.format(0, d.groupSeparator);
+      setState(() => _error = d.amountPositive(zero));
       return;
     }
     setState(() {
@@ -92,7 +102,7 @@ class _EditorState extends State<Editor> {
         if (!delete)
           'entry': Entry(
             kind: _kind,
-            amount: amount,
+            amount: amount!,
             date: isoDate(_date),
             category: _category,
             note: _note.text.trim(),
@@ -103,7 +113,9 @@ class _EditorState extends State<Editor> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = e is LedgerError ? d.errorText(e.message) : d.saveFailed;
+        _error = e is LedgerError
+            ? d.errorText(e.message, currency)
+            : d.saveFailed;
       });
     }
   }
@@ -151,6 +163,7 @@ class _EditorState extends State<Editor> {
   Widget build(BuildContext context) {
     final d = context.l10n;
     final editing = widget.entry != null;
+    final currency = _money!.currency;
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
@@ -205,10 +218,10 @@ class _EditorState extends State<Editor> {
                           TextField(
                             key: const ValueKey('amount'),
                             controller: _amount,
-                            inputFormatters: [
-                              MoneyFormatter(separator: d.groupSeparator),
-                            ],
-                            keyboardType: TextInputType.number,
+                            inputFormatters: [_money!],
+                            keyboardType: TextInputType.numberWithOptions(
+                              decimal: currency.digits > 0,
+                            ),
                             textInputAction: TextInputAction.done,
                             style: const TextStyle(
                               fontSize: 30,
@@ -216,20 +229,22 @@ class _EditorState extends State<Editor> {
                               fontWeight: FontWeight.w800,
                               letterSpacing: -1,
                             ),
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               isDense: true,
-                              hintText: '0',
+                              hintText: currency.amount(0, d.groupSeparator),
                               prefixIcon: Text(
-                                'Rp ',
-                                style: TextStyle(
+                                '${currency.symbol} ',
+                                style: const TextStyle(
                                   color: primary,
                                   fontSize: 24,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              prefixIconConstraints: BoxConstraints(),
-                              hintStyle: TextStyle(color: Color(0xffC6C7D6)),
-                              enabledBorder: UnderlineInputBorder(
+                              prefixIconConstraints: const BoxConstraints(),
+                              hintStyle: const TextStyle(
+                                color: Color(0xffC6C7D6),
+                              ),
+                              enabledBorder: const UnderlineInputBorder(
                                 borderSide: BorderSide(color: line),
                               ),
                             ),
@@ -507,29 +522,70 @@ class ColoredSegments extends StatelessWidget {
 }
 
 class MoneyFormatter extends TextInputFormatter {
-  MoneyFormatter({this.separator = '.'})
-    : assert(separator == '.' || separator == ','),
-      _pastedAmount = RegExp(
-        r'^(?:Rp\s*)?(?:\d+|\d{1,3}(?:'
-        '${RegExp.escape(separator)}'
-        r'\d{3})+)$',
-        caseSensitive: false,
-      );
+  MoneyFormatter({this.separator = '.', this.currency = Currency.idr})
+    : assert(separator == '.' || separator == ',');
 
   final String separator;
-  final RegExp _pastedAmount;
+  final Currency currency;
+  String get _decimal => separator == ',' ? '.' : ',';
+
+  late final _prefix = RegExp(
+    '^(?:${RegExp.escape(currency.symbol)}|${currency.code}'
+    '${currency == Currency.cny ? '|¥' : ''})'
+    r'\s*',
+    caseSensitive: false,
+  );
+  late final _grouped = RegExp(
+    r'^\d{1,3}(?:'
+    '${RegExp.escape(separator)}'
+    r'\d{3})+$',
+  );
+  static final _notDigit = RegExp(r'\D');
+
+  // A pasted value must be well grouped. Existing groups can be temporarily
+  // misaligned when the user edits one digit in a formatted amount.
+  ({String whole, String? fraction})? _parts(
+    String text, {
+    bool strict = true,
+  }) {
+    final split = text.indexOf(_decimal);
+    final whole = split < 0 ? text : text.substring(0, split);
+    final fraction = split < 0 ? null : text.substring(split + 1);
+    if (fraction != null &&
+        (currency.digits == 0 ||
+            fraction.length > currency.digits ||
+            _notDigit.hasMatch(fraction))) {
+      return null;
+    }
+    if (strict && whole.contains(separator) && !_grouped.hasMatch(whole)) {
+      return null;
+    }
+    final digits = whole.replaceAll(separator, '');
+    if (_notDigit.hasMatch(digits)) return null;
+    return (whole: digits, fraction: fraction);
+  }
+
+  // The editor and the Rust ledger use integer minor units end to end.
+  int? minorUnits(String text) {
+    final parts = _parts(text);
+    if (parts == null) return null;
+    final whole = parts.whole.isEmpty ? '0' : parts.whole;
+    final fraction = (parts.fraction ?? '').padRight(currency.digits, '0');
+    return int.tryParse('$whole$fraction');
+  }
 
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    // Validate pasted text separately from the grouping marks we inserted.
     final old = oldValue.text;
-    // Japanese and Chinese keyboards can send full-width digits and commas.
+    // Japanese and Chinese keyboards can send full-width digits and symbols.
     final next = newValue.text.replaceAllMapped(
-      RegExp('[０-９，．]'),
-      (match) => String.fromCharCode(match[0]!.codeUnitAt(0) - 0xFEE0),
+      RegExp('[０-９，．＄￥]'),
+      (match) => match[0] == '￥'
+          ? '¥'
+          : String.fromCharCode(match[0]!.codeUnitAt(0) - 0xFEE0),
     );
     final start = oldValue.selection.isValid ? oldValue.selection.start : 0;
     final end = oldValue.selection.isValid
@@ -547,32 +603,29 @@ class MoneyFormatter extends TextInputFormatter {
             (start < old.length &&
                 old.replaceRange(start, start + 1, '') == next));
     final added = insertion ? next.substring(start, after) : next;
-    if (!deleting &&
-        added.isNotEmpty &&
-        !RegExp(r'^\d+$').hasMatch(added) &&
-        !_pastedAmount.hasMatch(next)) {
-      return oldValue;
-    }
-    final digits = next.replaceAll(RegExp(r'\D'), '');
-    if (digits.isEmpty) return TextEditingValue.empty;
-    // Keep an oversized value visible. Never silently save a truncated amount.
-    if (digits.length > 12) {
-      return TextEditingValue(
-        text: digits,
-        selection: TextSelection.collapsed(offset: digits.length),
-      );
-    }
-    final formatted = thousands(int.parse(digits), separator: separator);
-    final cursor = newValue.selection.extentOffset.clamp(
-      0,
-      newValue.text.length,
+    final parts = _parts(
+      next.trim().replaceFirst(_prefix, ''),
+      strict: !deleting && _notDigit.hasMatch(added),
     );
-    final rightDigits = next
-        .substring(cursor)
-        .replaceAll(RegExp(r'\D'), '')
-        .length;
+    if (parts == null) return oldValue;
+    final digits = parts.whole;
+    final fraction = parts.fraction;
+    if (digits.isEmpty && fraction == null) return TextEditingValue.empty;
+    // Keep oversized input visible so submission reports the real limit.
+    final whole = digits.length > 12
+        ? digits
+        : thousands(
+            int.parse(digits.isEmpty ? '0' : digits),
+            separator: separator,
+          );
+    final formatted = fraction == null ? whole : '$whole$_decimal$fraction';
+    final cursor = newValue.selection.isValid
+        ? newValue.selection.extentOffset.clamp(0, next.length)
+        : next.length;
+    // Count the decimal point as editable, skipping only inserted grouping.
+    final right = next.substring(cursor).replaceAll(separator, '').length;
     var offset = formatted.length;
-    for (int remaining = rightDigits; remaining > 0 && offset > 0;) {
+    for (int remaining = right; remaining > 0 && offset > 0;) {
       if (formatted[--offset] != separator) remaining--;
     }
     if (offset > 0 &&

@@ -41,7 +41,9 @@ impl Book {
 
 impl Drop for Book {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+        for currency in ["IDR", "USD", "CNY", "JPY"] {
+            let _ = fs::remove_file(ledger_path(self.0.clone(), currency).unwrap());
+        }
     }
 }
 
@@ -65,6 +67,99 @@ fn empty_book_and_year_boundary() {
     assert_eq!(output["months"][0]["month"], "2025-08");
     assert_eq!(output["months"][5]["month"], "2026-01");
     assert!(!book.0.exists());
+}
+
+#[test]
+fn original_rupiah_file_is_used_with_or_without_the_currency_field() {
+    let book = Book::new();
+    let original = r#"{"version":1,"next_id":2,"entries":[{"id":1,"kind":"expense","amount":42000,"category":"food","date":"2026-01-01","note":"Makan"}]}"#;
+    fs::write(&book.0, original).unwrap();
+    let legacy = book.call(json!({"action":"view"}));
+    assert_eq!(legacy["currency"], "IDR");
+    assert_eq!(legacy["balance"], -42_000);
+    assert_eq!(legacy, book.call(json!({"action":"view","currency":"IDR"})));
+    for code in ["USD", "CNY", "JPY"] {
+        let empty = book.call(json!({"action":"view","currency":code}));
+        assert_eq!(empty["currency"], code);
+        assert_eq!(empty["count"], 0);
+    }
+    assert_eq!(fs::read_to_string(&book.0).unwrap(), original);
+}
+
+#[test]
+fn currency_files_keep_separate_ids_totals_edits_and_deletions() {
+    let book = Book::new();
+    let balances = [("IDR", 40_000), ("USD", 125), ("CNY", 99), ("JPY", 500)];
+    for (code, amount) in balances {
+        let added = book.call(json!({
+            "action":"add","currency":code,
+            "entry":{"kind":"income","amount":amount,"category":"salary","date":"2026-01-05"}
+        }));
+        assert_eq!(added["entries"][0]["id"], 1);
+        assert_eq!(added["currency"], code);
+        assert_eq!(added["balance"], amount);
+    }
+    let edited = book.call(json!({
+        "action":"edit","id":1,"currency":"USD",
+        "entry":{"kind":"expense","amount":1,"category":"food","date":"2026-01-05"}
+    }));
+    assert_eq!(edited["balance"], -1);
+    assert_eq!(edited["categories"][0]["amount"], 1);
+    let deleted = book.call(json!({"action":"delete","currency":"JPY","id":1}));
+    assert_eq!(deleted["count"], 0);
+    for (code, expected) in [("IDR", 40_000), ("USD", -1), ("CNY", 99), ("JPY", 0)] {
+        let view = book.call(json!({
+            "action":"view","currency":code,"start":"2026-01-05","end":"2026-01-05"
+        }));
+        assert_eq!(view["currency"], code);
+        assert_eq!(view["net"], expected);
+        assert_eq!(view["balance"], expected);
+        assert_eq!(
+            view["months"][0]["expense"],
+            if code == "USD" { 1 } else { 0 }
+        );
+    }
+}
+
+#[test]
+fn cents_and_fen_use_integer_arithmetic_and_minor_unit_limits() {
+    let book = Book::new();
+    for code in ["USD", "CNY"] {
+        let add = |amount: Value| {
+            book.call(json!({
+                "action":"add","currency":code,
+                "entry":{"kind":"income","amount":amount,"category":"salary","date":"2026-01-01"}
+            }))
+        };
+        assert_eq!(add(json!(1))["income"], 1);
+        assert_eq!(add(json!(99))["income"], 100);
+        for invalid in [json!(0), json!(0.01), json!(1_000_000_000_000_i64)] {
+            assert_eq!(add(invalid)["ok"], false);
+        }
+        assert_eq!(
+            add(json!(999_999_999_999_i64))["income"],
+            1_000_000_000_099_i64
+        );
+    }
+}
+
+#[test]
+fn unsupported_currencies_never_fall_back_to_the_original_book() {
+    let book = Book::new();
+    book.add("income", "salary", 10_000, "2026-01-01");
+    let original = fs::read(&book.0).unwrap();
+    for code in [
+        json!(""),
+        json!("usd"),
+        json!("EUR"),
+        json!("../USD"),
+        json!(null),
+        json!({"USD":null}),
+    ] {
+        let result = book.call(json!({"action":"delete","currency":code,"id":1}));
+        assert_eq!(result["error"], "invalidEntry");
+    }
+    assert_eq!(fs::read(&book.0).unwrap(), original);
 }
 
 #[test]

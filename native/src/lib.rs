@@ -14,6 +14,8 @@ type Result<T> = std::result::Result<T, &'static str>;
 #[derive(Deserialize)]
 struct Request {
     path: PathBuf,
+    #[serde(default = "default_currency")]
+    currency: String,
     month: String,
     start: Option<String>,
     end: Option<String>,
@@ -22,22 +24,42 @@ struct Request {
     entry: Option<Entry>,
 }
 
+fn default_currency() -> String {
+    "IDR".to_owned()
+}
+
+// Keep the original rupiah file in place. Only fixed suffixes may select a
+// sibling file, including for edit/delete requests that reuse a local ID.
+fn ledger_path(mut base: PathBuf, currency: &str) -> Result<PathBuf> {
+    if !base.is_absolute() || base.file_name().is_none() {
+        return Err("invalidPath");
+    }
+    let suffix = match currency {
+        "IDR" => "",
+        "USD" => ".USD",
+        "CNY" => ".CNY",
+        "JPY" => ".JPY",
+        _ => return Err("invalidEntry"),
+    };
+    base.as_mut_os_string().push(suffix);
+    Ok(base)
+}
+
 // Dart isolates share the library. Serialize the entire read-modify-write cycle.
 static ACCESS: Mutex<()> = Mutex::new(());
 
 fn execute(input: &[u8]) -> Result<String> {
     let request: Request = serde_json::from_slice(input).map_err(|_| "invalidEntry")?;
     let period = Period::new(&request.month, request.start, request.end)?;
-    if !request.path.is_absolute() || request.path.file_name().is_none() {
-        return Err("invalidPath");
-    }
+    let path = ledger_path(request.path, &request.currency)?;
     let _lock = ACCESS.lock().unwrap_or_else(|err| err.into_inner());
-    let mut ledger = storage::load(&request.path)?;
+    let mut ledger = storage::load(&path)?;
     let changed = ledger.apply(request.action, request.id, request.entry)?;
     // Verify totals and prepare the exact response before committing any edits.
-    let output = serde_json::to_string(&ledger.summary(period)?).map_err(|_| "summaryFailed")?;
+    let summary = ledger.summary(period, request.currency)?;
+    let output = serde_json::to_string(&summary).map_err(|_| "summaryFailed")?;
     if changed {
-        storage::save(&request.path, &ledger)?;
+        storage::save(&path, &ledger)?;
     }
     Ok(output)
 }

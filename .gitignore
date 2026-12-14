@@ -55,7 +55,7 @@ app.*.map.json
 
 # Data transaksi dan kredensial lokal
 ledger.json
-ledger.json.tmp
+ledger.json.*
 .env
 .env.*
 !.env.example

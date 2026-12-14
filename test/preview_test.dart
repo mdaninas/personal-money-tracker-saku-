@@ -96,8 +96,7 @@ void main() {
       final tmp = Directory.systemTemp.createTempSync('saku-preview-');
       final ledger = File('${tmp.path}/preview.json');
       addTearDown(() {
-        if (ledger.existsSync()) ledger.deleteSync();
-        tmp.deleteSync();
+        tmp.deleteSync(recursive: true);
       });
       Book call(Json request) => runLedger(library.path, ledger.path, request);
 
@@ -163,10 +162,31 @@ void main() {
       await capture('pilih-periode');
       await tester.tap(find.text('Terapkan'));
       await capture('periode');
+      for (final (category, amount, note) in [
+        ('salary', 282500, 'Monthly salary'),
+        ('bills', 81200, 'Rent'),
+        ('transport', 8990, 'Train pass'),
+        ('food', 1245, 'Lunch'),
+      ]) {
+        call({
+          'month': '2026-12',
+          'currency': 'USD',
+          'action': 'add',
+          'entry': Entry(
+            kind: category == 'salary' ? 'income' : 'expense',
+            amount: amount,
+            category: category,
+            date: '2026-12-14',
+            note: note,
+          ).toJson(),
+        });
+      }
       await launch();
       await tester.tap(find.byKey(const ValueKey('pick-language')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('language-en')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('apply-settings')));
       await capture('english');
     } finally {
       debugDisableShadows = oldShadows;

@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'balance.dart';
 import 'chart.dart';
+import 'currency.dart';
 import 'design.dart';
 import 'device.dart';
 import 'editor.dart';
@@ -24,8 +25,8 @@ Future<void> main() async {
   });
   runApp(
     SakuApp(
-      initialLanguage: await readLanguage(),
-      onLanguageChanged: saveLanguage,
+      initialSettings: await readPreferences(),
+      onSettingsChanged: savePreferences,
     ),
   );
 }
@@ -35,59 +36,71 @@ class SakuApp extends StatefulWidget {
     super.key,
     this.ledger = androidLedger,
     this.today,
-    this.initialLanguage = 'id',
-    this.onLanguageChanged,
+    this.initialSettings = const (language: 'id', currency: Currency.idr),
+    this.onSettingsChanged,
   });
 
   final Ledger ledger;
   final DateTime? today;
-  final String initialLanguage;
-  final Future<void> Function(String)? onLanguageChanged;
+  final Preferences initialSettings;
+  final Future<void> Function(Preferences)? onSettingsChanged;
 
   @override
   State<SakuApp> createState() => _SakuAppState();
 }
 
 class _SakuAppState extends State<SakuApp> {
-  late String _language = languageNames.containsKey(widget.initialLanguage)
-      ? widget.initialLanguage
-      : 'id';
+  late Preferences _settings = widget.initialSettings;
 
-  Future<void> _changeLanguage(String code) async {
-    await widget.onLanguageChanged?.call(code);
-    if (mounted) setState(() => _language = code);
+  Future<void> _changeSettings(Preferences settings) async {
+    await widget.onSettingsChanged?.call(settings);
+    if (mounted) setState(() => _settings = settings);
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Saku',
-    debugShowCheckedModeBanner: false,
-    locale: Locale(_language),
-    supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    theme: ThemeData(
-      useMaterial3: true,
-      fontFamily: 'PlusJakarta',
-      scaffoldBackgroundColor: paper,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: primary,
-        primary: primary,
-        surface: Colors.white,
-        onSurface: ink,
+  Widget build(BuildContext context) {
+    final currency = _settings.currency;
+    return CurrencyScope(
+      currency: currency,
+      child: MaterialApp(
+        title: 'Saku',
+        debugShowCheckedModeBanner: false,
+        locale: Locale(_settings.language),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: ThemeData(
+          useMaterial3: true,
+          fontFamily: 'PlusJakarta',
+          scaffoldBackgroundColor: paper,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: primary,
+            primary: primary,
+            surface: Colors.white,
+            onSurface: ink,
+          ),
+          visualDensity: VisualDensity.standard,
+        ),
+        home: _Home(
+          currency: currency,
+          ledger: (request) =>
+              widget.ledger({...request, 'currency': currency.code}),
+          today: widget.today,
+          setPreferences: _changeSettings,
+        ),
       ),
-      visualDensity: VisualDensity.standard,
-    ),
-    home: _Home(
-      ledger: widget.ledger,
-      today: widget.today,
-      setLanguage: _changeLanguage,
-    ),
-  );
+    );
+  }
 }
 
 class _Home extends StatefulWidget {
-  const _Home({required this.ledger, this.today, required this.setLanguage});
-  final Future<void> Function(String) setLanguage;
+  const _Home({
+    required this.ledger,
+    this.today,
+    required this.setPreferences,
+    required this.currency,
+  });
+  final Future<void> Function(Preferences) setPreferences;
+  final Currency currency;
   final Ledger ledger;
   final DateTime? today;
 
@@ -109,6 +122,26 @@ class _HomeState extends State<_Home> {
     _load(monthly(isoMonth(today)));
   }
 
+  @override
+  void didUpdateWidget(_Home oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currency == oldWidget.currency) return;
+    // Never render a previous ledger under the new currency symbol.
+    final period = _book?.period ?? monthly(isoMonth(today));
+    _book = null;
+    _load(period);
+  }
+
+  Future<void> _applySettings(Preferences settings) async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    try {
+      await widget.setPreferences(settings);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _load(Period period) async {
     if (_loading) return;
     setState(() {
@@ -127,9 +160,11 @@ class _HomeState extends State<_Home> {
       if (_book == null) {
         setState(() => _error = error);
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.errorText(error))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.l10n.errorText(error, widget.currency)),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -204,14 +239,18 @@ class _HomeState extends State<_Home> {
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        context.l10n.errorText(_error!),
+                        context.l10n.errorText(_error!, widget.currency),
                         textAlign: TextAlign.center,
                       ),
                       TextButton(
-                        onPressed: () => _load(monthly(isoMonth(today))),
+                        onPressed: _loading
+                            ? null
+                            : () => _load(monthly(isoMonth(today))),
                         child: Text(context.l10n.retry),
                       ),
-                      LanguageButton(onChanged: widget.setLanguage),
+                      LanguageButton(
+                        onChanged: _loading ? null : _applySettings,
+                      ),
                     ],
                   ),
                 ),
@@ -346,7 +385,7 @@ class _HomeState extends State<_Home> {
             ),
           ),
           const SizedBox(width: 6),
-          LanguageButton(onChanged: widget.setLanguage),
+          LanguageButton(onChanged: _loading ? null : _applySettings),
         ],
       ),
     );

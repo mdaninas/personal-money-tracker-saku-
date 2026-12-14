@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
-import 'design.dart' as design;
+import 'currency.dart';
 import 'l10n/generated/app_localizations.dart';
 
 export 'l10n/generated/app_localizations.dart' show AppLocalizations;
@@ -13,13 +13,7 @@ extension LocalizedContext on BuildContext {
 extension DisplayStrings on AppLocalizations {
   bool get _yearFirst => localeName == 'ja' || localeName == 'zh';
 
-  String get groupSeparator => localeName == 'id' ? '.' : ',';
-
-  String thousands(int value) =>
-      design.thousands(value, separator: groupSeparator);
-
-  String rupiah(int value) =>
-      '${value.isNegative ? '−' : ''}Rp${thousands(value.abs())}';
+  String get groupSeparator => groupingFor(localeName);
 
   String yearLabel(int year) => _yearFirst ? '$year年' : '$year';
 
@@ -98,10 +92,13 @@ extension DisplayStrings on AppLocalizations {
 
   // Only stable codes cross the Rust FFI boundary. User-visible messages
   // are resolved using the active locale at display time.
-  String errorText(String code) => switch (code) {
+  String errorText(String code, Currency currency) => switch (code) {
     'overflow' => overflow,
     'missingEntry' => missingEntry,
-    'amountRange' => amountRange,
+    'amountRange' => amountRange(
+      currency.format(1, groupSeparator),
+      currency.format(maxMinorUnits, groupSeparator),
+    ),
     'noteTooLong' => noteTooLong,
     'wrongCategory' => wrongCategory,
     'unsupportedVersion' => unsupportedVersion,

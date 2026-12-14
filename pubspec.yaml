@@ -1,7 +1,7 @@
 name: saku
-description: "Catatan keuangan pribadi dalam rupiah."
+description: "Catatan keuangan pribadi dalam IDR, USD, JPY, dan CNY."
 publish_to: 'none'
-version: 0.3.0+3
+version: 0.4.0+4
 
 environment:
   sdk: ^3.13.0

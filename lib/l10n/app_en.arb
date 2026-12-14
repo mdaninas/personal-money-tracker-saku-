@@ -1,7 +1,14 @@
 {
   "@@locale": "en",
   "language": "Language",
-  "languageSaveError": "Could not save the language. Try again.",
+  "languageCurrency": "Language and currency",
+  "currency": "Currency",
+  "currencyHint": "Each currency has its own balance and history. Changing currency does not convert existing transactions.",
+  "settingsSaveError": "Could not save your settings. Try again.",
+  "rupiahName": "Indonesian rupiah",
+  "dollarName": "US dollar",
+  "yenName": "Japanese yen",
+  "yuanName": "Chinese yuan",
   "home": "Home",
   "history": "History",
   "recent": "Recent transactions",
@@ -30,8 +37,22 @@
   "noExpenseMonth": "No expenses this month",
   "noExpensePeriod": "No expenses in this period",
   "total": "Total",
-  "amountMax": "The maximum amount is Rp999,999,999,999.",
-  "amountPositive": "Enter an amount greater than Rp0.",
+  "amountMax": "The maximum amount is {maximum}.",
+  "@amountMax": {
+    "placeholders": {
+      "maximum": {
+        "type": "String"
+      }
+    }
+  },
+  "amountPositive": "Enter an amount greater than {zero}.",
+  "@amountPositive": {
+    "placeholders": {
+      "zero": {
+        "type": "String"
+      }
+    }
+  },
   "saveFailed": "Could not save the transaction. Try again.",
   "deleteQuestion": "Delete transaction?",
   "deleteHint": "This will remove the transaction from your history and update your balance.",
@@ -95,7 +116,17 @@
   "catEducation": "Education",
   "overflow": "The transaction total is too large.",
   "missingEntry": "Transaction not found.",
-  "amountRange": "Enter an amount between Rp1 and Rp999,999,999,999.",
+  "amountRange": "Enter an amount between {minimum} and {maximum}.",
+  "@amountRange": {
+    "placeholders": {
+      "minimum": {
+        "type": "String"
+      },
+      "maximum": {
+        "type": "String"
+      }
+    }
+  },
   "noteTooLong": "Notes can contain up to 100 characters.",
   "wrongCategory": "This category does not match the transaction type.",
   "unsupportedVersion": "This data version is not supported.",

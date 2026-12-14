@@ -11,7 +11,6 @@ const positive = Color(0xff13B594);
 const negative = Color(0xffFF806A);
 const greenText = Color(0xff00816B);
 const redText = Color(0xffD84D3E);
-const hiddenAmount = 'Rp ••••••';
 
 const heading = TextStyle(
   fontSize: 18,

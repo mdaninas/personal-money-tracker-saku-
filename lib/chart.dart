@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'currency.dart';
 import 'design.dart';
 import 'models.dart';
 import 'strings.dart';
@@ -247,7 +248,7 @@ class _CashChartState extends State<CashChart> {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            _compact(l10n, step * i),
+                            _compact(l10n, context.currency, step * i),
                             style: const TextStyle(color: muted, fontSize: 11),
                           ),
                         ),
@@ -315,7 +316,7 @@ class _CashChartState extends State<CashChart> {
               children: [
                 _Legend(color, label),
                 Text(
-                  l10n.rupiah(amount),
+                  context.money(amount),
                   style: const TextStyle(
                     color: ink,
                     fontWeight: FontWeight.w600,
@@ -338,7 +339,7 @@ class _CashChartState extends State<CashChart> {
       button: interactive,
       selected: active,
       label: interactive
-          ? '$name, ${l10n.income} ${l10n.rupiah(month.income)}, ${l10n.expense} ${l10n.rupiah(month.expense)}'
+          ? '$name, ${l10n.income} ${context.money(month.income)}, ${l10n.expense} ${context.money(month.expense)}'
           : name,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -446,7 +447,9 @@ class _CashChartState extends State<CashChart> {
                       style: const TextStyle(color: muted, fontSize: 12),
                     ),
                     Text(
-                      widget.masked ? '••••' : l10n.rupiah(widget.expense),
+                      widget.masked
+                          ? context.maskedMoney
+                          : context.money(widget.expense),
                       style: const TextStyle(
                         color: ink,
                         fontSize: 16,
@@ -515,7 +518,9 @@ class _CashChartState extends State<CashChart> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  widget.masked ? '••••' : l10n.rupiah(item.amount),
+                  widget.masked
+                      ? context.maskedMoney
+                      : context.money(item.amount),
                   style: const TextStyle(
                     color: ink,
                     fontWeight: FontWeight.w700,
@@ -551,7 +556,7 @@ int _gridStep(int peak) {
   ].map((n) => (n * unit).ceil()).firstWhere((n) => n >= target);
 }
 
-String _compact(AppLocalizations l10n, int value) {
+String _compact(AppLocalizations l10n, Currency currency, int minorUnits) {
   final language = l10n.localeName.substring(0, 2);
   final units = switch (language) {
     'ja' => const [(1000000000000, '兆'), (100000000, '億'), (10000, '万')],
@@ -569,15 +574,22 @@ String _compact(AppLocalizations l10n, int value) {
       (1000, ' rb'),
     ],
   };
+  // Grid steps are in minor units too, so a one-cent bar stays visible.
   for (final (unit, suffix) in units) {
-    if (value >= unit) {
-      final amount = (value / unit).toStringAsFixed(value % unit == 0 ? 0 : 1);
+    final threshold = unit * currency.scale;
+    if (minorUnits >= threshold) {
+      final amount = (minorUnits / threshold).toStringAsFixed(
+        minorUnits % threshold == 0 ? 0 : 1,
+      );
       return language == 'id'
           ? '${amount.replaceFirst('.', ',')}$suffix'
           : '$amount$suffix';
     }
   }
-  return '$value';
+  if (minorUnits % currency.scale == 0) {
+    return (minorUnits ~/ currency.scale).toString();
+  }
+  return currency.amount(minorUnits, l10n.groupSeparator);
 }
 
 class _Legend extends StatelessWidget {

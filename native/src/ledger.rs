@@ -28,6 +28,7 @@ pub struct Entry {
     #[serde(default)]
     id: i64,
     kind: Kind,
+    // Exact integer amounts throughout: rupiah, yen, US cents, or Chinese fen.
     amount: i64,
     date: String,
     category: String,
@@ -136,7 +137,7 @@ impl Ledger {
             .map_err(|_| MISSING)
     }
 
-    pub fn summary(&self, mut period: Period) -> Result<Summary<'_>> {
+    pub fn summary(&self, mut period: Period, currency: String) -> Result<Summary<'_>> {
         let mut entries = Vec::new();
         let mut categories = BTreeMap::new();
         let (mut income, mut expense) = (0_i64, 0_i64);
@@ -163,6 +164,7 @@ impl Ledger {
         categories.sort_by_key(|item| std::cmp::Reverse(item.amount));
         Ok(Summary {
             ok: true,
+            currency,
             balance: income - expense,
             net: period.income - period.expense,
             count: self.entries.len(),
@@ -176,6 +178,7 @@ impl Ledger {
 #[derive(Serialize)]
 pub struct Summary<'a> {
     ok: bool,
+    currency: String,
     balance: i64,
     net: i64,
     count: usize,

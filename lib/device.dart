@@ -1,18 +1,31 @@
 import 'package:flutter/services.dart';
 
+import 'currency.dart';
+
 const _files = MethodChannel('id.sakuku.saku/files');
 
 Future<String?> ledgerPath() => _files.invokeMethod<String>('ledgerPath');
 
-Future<String> readLanguage() async {
+Future<Preferences> readPreferences() async {
+  const fallback = (language: 'id', currency: Currency.idr);
   try {
-    return await _files.invokeMethod<String>('readLanguage') ?? 'id';
+    final settings = await _files.invokeMapMethod<String, String?>(
+      'readPreferences',
+    );
+    final suggested = Currency.forLanguage(settings?['language'] ?? 'id');
+    final currency = Currency.values.firstWhere(
+      (item) => item.code == settings?['currency'],
+      orElse: () => suggested,
+    );
+    return (language: suggested.language, currency: currency);
   } on PlatformException {
-    return 'id';
+    return fallback;
   } on MissingPluginException {
-    return 'id';
+    return fallback;
   }
 }
 
-Future<void> saveLanguage(String code) =>
-    _files.invokeMethod<void>('saveLanguage', code);
+Future<void> savePreferences(Preferences settings) => _files.invokeMethod<void>(
+  'savePreferences',
+  {'language': settings.language, 'currency': settings.currency.code},
+);

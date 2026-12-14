@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'currency.dart';
 import 'design.dart';
 import 'models.dart';
 import 'strings.dart';
@@ -69,8 +70,8 @@ class TransactionTile extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       masked
-                          ? hiddenAmount
-                          : '${entry.isIncome ? '+' : '−'}${d.rupiah(entry.amount)}',
+                          ? context.maskedMoney
+                          : '${entry.isIncome ? '+' : '−'}${context.money(entry.amount)}',
                       style: label.copyWith(
                         fontWeight: FontWeight.w800,
                         color: entry.isIncome ? greenText : redText,

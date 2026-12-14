@@ -42,6 +42,9 @@ Book _invoke(DynamicLibrary lib, String ledgerPath, Json request) {
     try {
       final data = jsonDecode(output.toDartString()) as Json;
       if (data['ok'] != true) throw LedgerError(data['error']);
+      if (data['currency'] != (request['currency'] ?? 'IDR')) {
+        throw const LedgerError('processingFailed');
+      }
       return Book.fromJson(data);
     } finally {
       free(output);
